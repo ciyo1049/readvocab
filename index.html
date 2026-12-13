@@ -498,8 +498,8 @@ $("exp").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjec
 $("expCopy").onclick=async()=>{try{await navigator.clipboard.writeText(dump());toast("备份文字已复制，可以发到另一台设备")}catch(e){$("impTxt").value=dump();$("impTxt").select();toast("请手动复制下面框里的文字")}};
 const importData=txt=>{try{const o=JSON.parse(txt);const d=o.data||o;if(!d||typeof d!=="object"||!d.book)throw 0;
   S.level=S.level||d.level||0;Object.assign(S.known,d.known||{});Object.assign(S.forced,d.forced||{});
-  for(const[w,v]of Object.entries(d.book||{}))if(DM.has(w)&&(!S.book[w]||(v.added||0)>(S.book[w].added||0)||v.ms))S.book[w]=Object.assign({},S.book[w],v);
-  const ids=new Set(S.arts.map(a=>a.text));(d.arts||[]).forEach(a=>{if(a&&a.text&&!ids.has(a.text))S.arts.push(a)});S.arts.sort((a,b)=>b.at-a.at);S.arts=S.arts.slice(0,30);
+  for(const[w,v]of Object.entries(d.book||{}))if(DM.has(w)&&(!S.book[w]||(v.added||0)>(S.book[w].added||0)||v.ms)){const L=S.book[w];S.book[w]=Object.assign({},L,v,{ms:!!((L&&L.ms)||v.ms),added:Math.min((L&&L.added)||v.added||Date.now(),v.added||Date.now())})}
+  (d.arts||[]).forEach(a=>{if(!a||!a.text)return;const m=S.arts.find(x=>x.text===a.text);if(!m)S.arts.push(a);else if(!(m.zh&&m.zh.some(Boolean))&&a.zh){m.zh=a.zh;m.zhSrc=a.zhSrc}});S.arts.sort((a,b)=>b.at-a.at);S.arts=S.arts.slice(0,30);
   save();refresh();toast("导入成功，已和现有数据合并")}catch(e){toast("导入失败：这不是有效的备份")}};
 $("impBtn").onclick=()=>{const t=$("impTxt").value.trim();if(t)importData(t);else toast("请先粘贴备份文字")};
 
