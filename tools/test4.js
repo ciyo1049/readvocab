@@ -1,0 +1,11 @@
+const {chromium}=require('playwright');
+(async()=>{const b=await chromium.launch({proxy:{server:process.env.HTTPS_PROXY,bypass:'localhost'}});const p=await (await b.newContext()).newPage();
+const errs=[];p.on('pageerror',e=>errs.push(e.message));
+await p.goto('http://localhost:8765/');
+await p.evaluate(()=>{localStorage.setItem('readvocab-v1',JSON.stringify({level:2,known:{a1:1},book:{wardrobe:{added:5,ms:true}},arts:[{id:'x',text:'Hello world.',title:'Hello',at:1}]}))});
+await p.reload();await p.waitForTimeout(300);
+await p.click('[data-tab=set]');
+await p.fill('#impTxt',JSON.stringify({data:{level:4,known:{b2:1},book:{wardrobe:{added:9,ms:false},balcony:{added:7,ms:false}},arts:[{id:'y',text:'Hello world.',title:'Hello',at:2,zh:['你好世界。'],zhSrc:'manual'},{id:'z',text:'Other.',title:'Other',at:3}]}}));
+await p.click('#impBtn');await p.waitForTimeout(200);
+console.log(await p.evaluate(()=>{const S=JSON.parse(localStorage.getItem('readvocab-v1'));return JSON.stringify({level:S.level,known:Object.keys(S.known),book:S.book,arts:S.arts.map(a=>[a.text,a.zh])})}),errs);
+await b.close()})();

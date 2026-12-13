@@ -1,0 +1,23 @@
+const {chromium}=require('playwright');
+const SP='/tmp/claude-0/s/769780220084/scratchpad/';
+(async()=>{const b=await chromium.launch();const ctx=await b.newContext({viewport:{width:390,height:844}});const p=await ctx.newPage();
+const errs=[];p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>{if(m.type()==='error')errs.push(m.text())});
+await p.goto('http://localhost:8765/');await p.waitForTimeout(500);
+await p.click('#demo');await p.click('#go');await p.waitForTimeout(200);
+// level prompt
+await p.check('input[name=lv][value="2"]');await p.waitForTimeout(300);
+await p.screenshot({path:SP+'v1.png'});
+const nw=await p.$$eval('.t.nw',e=>e.map(x=>x.textContent));console.log('new:',nw.join(','));
+await p.click('.t.nw >> nth=0');await p.waitForTimeout(300);await p.screenshot({path:SP+'v2.png'});
+await p.click('[data-add2]');await p.click('#shx');
+await p.click('[data-tab=list]');await p.waitForTimeout(200);
+await p.locator('[data-add]').nth(2).check();await p.locator('[data-known]').nth(0).click();
+await p.screenshot({path:SP+'v3.png'});
+await p.click('[data-tab=book]');await p.waitForTimeout(200);await p.screenshot({path:SP+'v4.png'});
+await p.click('#review');await p.click('#rShow');await p.screenshot({path:SP+'v5.png'});
+await p.click('#rOk');
+await p.reload();await p.waitForTimeout(500);
+console.log('after reload book:',await p.evaluate(()=>Object.keys(JSON.parse(localStorage.getItem('readvocab-v1')).book)),'known:',await p.evaluate(()=>Object.keys(JSON.parse(localStorage.getItem('readvocab-v1')).known)));
+console.log('sw:',await p.evaluate(()=>navigator.serviceWorker.getRegistrations().then(r=>r.length)));
+await p.click('[data-tab=set]');await p.screenshot({path:SP+'v6.png',fullPage:true});
+console.log('errs',errs);await b.close()})();
