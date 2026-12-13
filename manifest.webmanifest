@@ -1,0 +1,1 @@
+{"name":"读文记词","short_name":"读文记词","description":"粘贴英文文章，按你的程度自动找出生词，做成单词本。","start_url":"./","scope":"./","display":"standalone","background_color":"#ffffff","theme_color":"#4fb3e8","lang":"zh-CN","icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]}
