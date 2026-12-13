@@ -19,6 +19,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .top{background:var(--sky);color:#fff;padding:calc(10px + env(safe-area-inset-top)) max(4vw,14px) 0}
 .top .row1{display:flex;align-items:center;justify-content:space-between;gap:10px;max-width:960px;margin:0 auto}
 .top h1{font-size:22px;margin:0;font-weight:700}
+.hbtns{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .lvbtn{min-height:40px;padding:0 14px;border-radius:20px;border:2px solid #fff;background:transparent;color:#fff;cursor:pointer;font-size:14px}
 .tabs{display:flex;gap:4px;max-width:960px;margin:10px auto 0;overflow-x:auto}
 .tabs button{flex:1 0 auto;min-height:46px;padding:0 14px;border:0;border-radius:12px 12px 0 0;background:transparent;color:#fff;cursor:pointer;font-size:15px;font-weight:600}
@@ -99,6 +100,11 @@ textarea{width:100%;min-height:220px;padding:12px;border:1px solid var(--line);b
 .cardq .mean{font-size:18px;margin:14px 0;min-height:30px}
 .cardq .sent{font-size:16px}
 .cardq .btns{justify-content:center}
+.form{display:grid;gap:10px;max-width:420px}
+.form input{min-height:46px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:16px}
+.err{color:#c62828;font-size:14px;min-height:20px}
+.sync{font-size:14px;color:var(--sub)}
+.sync.ok{color:var(--ok)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:20px;font-size:14px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.on{opacity:1}
 @media(prefers-reduced-motion:reduce){.sheet,.toast{transition:none}}
@@ -107,7 +113,7 @@ textarea{width:100%;min-height:220px;padding:12px;border:1px solid var(--line);b
 </head>
 <body>
 <header class="top">
-  <div class="row1"><h1>读文记词</h1><button class="lvbtn" id="lvbtn">程度：—</button></div>
+  <div class="row1"><h1>读文记词</h1><div class="hbtns"><button class="lvbtn" id="acctBtn" hidden>未登录</button><button class="lvbtn" id="lvbtn">程度：—</button></div></div>
   <nav class="tabs" role="tablist">
     <button role="tab" data-tab="read" aria-selected="true">文章</button>
     <button role="tab" data-tab="list" aria-selected="false">单词榜 <span class="n" id="nList"></span></button>
@@ -170,6 +176,10 @@ textarea{width:100%;min-height:220px;padding:12px;border:1px solid var(--line);b
 </section>
 
 <section id="tab-set" hidden>
+  <div class="box" id="acctBox" hidden>
+    <h2>账号和同步</h2>
+    <div id="acct"></div>
+  </div>
   <div class="box">
     <h2>我的英语程度</h2>
     <p class="st">程序会把超出这个程度的词当作生词。用的时候点「我认识」，程序会记住，越用越准。</p>
@@ -208,6 +218,7 @@ textarea{width:100%;min-height:220px;padding:12px;border:1px solid var(--line);b
 <div class="toast" id="toast" role="status"></div>
 
 <script src="dict.js"></script>
+<script src="firebase-config.js"></script>
 <script>
 {
 /* ---------- 数据 ---------- */
@@ -218,10 +229,18 @@ const FM=window.FORMS||{};
 const LEVELS=[[1,"初中","中考词汇，约 1500 词"],[2,"高中","高考词汇，约 3500 词"],[3,"大学四级","CET-4，约 4500 词"],[4,"大学六级","CET-6，约 6500 词"],[5,"考研","约 8000 词"],[6,"雅思 / 托福","约 10000 词"]];
 const TH={1:1500,2:3500,3:4500,4:6500,5:8000,6:10000};
 const LVNAME={1:"初中",2:"高中",3:"四级",4:"六级",5:"考研",6:"雅思托福",7:"GRE"};
-const KEY="readvocab-v1";
-let S={level:0,rate:1,known:{},forced:{},book:{},arts:[],cur:null,lay:"",auto:true};
-try{const o=JSON.parse(localStorage.getItem(KEY)||"null");if(o)S=Object.assign(S,o)}catch(e){}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("保存失败：浏览器存储空间不足")}};
+const CFG=window.FIREBASE_CONFIG||null;
+const WHO="readvocab-who";let who=null;
+try{who=CFG?JSON.parse(localStorage.getItem(WHO)||"null"):null}catch(e){}
+const blank=()=>({level:0,rate:1,known:{},forced:{},book:{},arts:[],cur:null,lay:"",auto:true});
+const keyOf=uid=>"readvocab-v1"+(uid?":"+uid:"");
+const readLS=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k)||"null");return v==null?d:v}catch(e){return d}};
+let KEY=keyOf(who&&who.uid);
+let S=Object.assign(blank(),readLS(KEY,{}));
+let mirror=readLS(KEY+":m",{});
+const saveLocal=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem(KEY+":m",JSON.stringify(mirror))}catch(e){toast("保存失败：浏览器存储空间不足")}};
+let syncPush=null;
+const save=()=>{saveLocal();if(syncPush)syncPush()};
 const toast=m=>{const t=$("toast");t.textContent=m;t.classList.add("on");clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove("on"),1800)};
 
 /* ---------- 词形还原 ---------- */
@@ -496,16 +515,104 @@ const dump=()=>JSON.stringify({app:"读文记词",v:1,at:new Date().toISOString(
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`};
 $("exp").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([dump()],{type:"application/json"}));a.download=`读文记词备份-${today()}.json`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);toast("备份文件已导出")};
 $("expCopy").onclick=async()=>{try{await navigator.clipboard.writeText(dump());toast("备份文字已复制，可以发到另一台设备")}catch(e){$("impTxt").value=dump();$("impTxt").select();toast("请手动复制下面框里的文字")}};
-const importData=txt=>{try{const o=JSON.parse(txt);const d=o.data||o;if(!d||typeof d!=="object"||!d.book)throw 0;
+const mergeData=d=>{
   S.level=S.level||d.level||0;Object.assign(S.known,d.known||{});Object.assign(S.forced,d.forced||{});
   for(const[w,v]of Object.entries(d.book||{}))if(DM.has(w)&&(!S.book[w]||(v.added||0)>(S.book[w].added||0)||v.ms)){const L=S.book[w];S.book[w]=Object.assign({},L,v,{ms:!!((L&&L.ms)||v.ms),added:Math.min((L&&L.added)||v.added||Date.now(),v.added||Date.now())})}
   (d.arts||[]).forEach(a=>{if(!a||!a.text)return;const m=S.arts.find(x=>x.text===a.text);if(!m)S.arts.push(a);else if(!(m.zh&&m.zh.some(Boolean))&&a.zh){m.zh=a.zh;m.zhSrc=a.zhSrc}});S.arts.sort((a,b)=>b.at-a.at);S.arts=S.arts.slice(0,30);
-  save();refresh();toast("导入成功，已和现有数据合并")}catch(e){toast("导入失败：这不是有效的备份")}};
+  save();refresh()};
+const importData=txt=>{try{const o=JSON.parse(txt);const d=o.data||o;if(!d||typeof d!=="object"||!d.book)throw 0;mergeData(d);toast("导入成功，已和现有数据合并")}catch(e){toast("导入失败：这不是有效的备份")}};
 $("impBtn").onclick=()=>{const t=$("impTxt").value.trim();if(t)importData(t);else toast("请先粘贴备份文字")};
+
+/* ---------- 账号和同步（Firebase） ---------- */
+let fb=null,auth=null,fdb=null,unsubs=[],syncSt="";
+const FBV="10.14.1";
+const loadScript=src=>new Promise((ok,no)=>{const sc=document.createElement("script");sc.src=src;sc.onload=ok;sc.onerror=()=>no(new Error("load"));document.head.appendChild(sc)});
+const COLS=["settings","book","known","forced","arts"];
+const localMap=col=>col==="book"?S.book:col==="known"?S.known:col==="forced"?S.forced:col==="arts"?Object.fromEntries(S.arts.map(a=>[a.id,a])):{s:{level:S.level,rate:S.rate,lay:S.lay,auto:S.auto}};
+const toDoc=(col,v)=>JSON.parse(JSON.stringify(col==="known"||col==="forced"?{v}:v));
+const stable=o=>{if(Array.isArray(o))return"["+o.map(stable).join(",")+"]";if(o&&typeof o==="object")return"{"+Object.keys(o).filter(k=>k!=="up"&&k!=="del"&&o[k]!==undefined).sort().map(k=>JSON.stringify(k)+":"+stable(o[k])).join(",")+"}";return JSON.stringify(o===undefined?null:o)};
+const refOf=(col,k)=>col==="settings"?fdb.doc("users/"+who.uid):fdb.collection("users/"+who.uid+"/"+col).doc(k);
+const setSync=st=>{syncSt=st;const el=$("syncSt");const txt={loading:"正在同步…",ok:"✓ 已同步，数据已自动上传",offline:"离线中：先保存在这台设备上，联网后会自动上传",error:"同步出错了，稍后会自动重试"}[st]||"";
+  if(el){el.textContent=txt;el.className="sync"+(st==="ok"?" ok":"")}};
+let pushT=null;
+syncPush=()=>{if(!fdb||!who||!auth||!auth.currentUser)return;clearTimeout(pushT);pushT=setTimeout(doPush,400)};
+const syncErr=e=>{console.warn(e);setSync("error")};
+const doPush=()=>{let n=0;const now=Date.now();
+  for(const col of COLS){const cur=localMap(col),m=mirror[col]||(mirror[col]={});
+    for(const k of Object.keys(cur)){const d=toDoc(col,cur[k]),st=stable(d);if(m[k]!==st){m[k]=st;n++;refOf(col,k).set(Object.assign(d,{up:now})).catch(syncErr)}}
+    if(col!=="settings")for(const k of Object.keys(m))if(!(k in cur)){delete m[k];n++;refOf(col,k).set({del:true,up:now}).catch(syncErr)}}
+  if(n){saveLocal();if(navigator.onLine===false)setSync("offline")}};
+const applyRemote=(col,k,data)=>{
+  const rs=data&&!data.del?stable(data):null;const cur=localMap(col);const ls=k in cur?stable(toDoc(col,cur[k])):null;
+  const m=mirror[col]||(mirror[col]={});const ms=k in m?m[k]:null;
+  if(ls!==ms&&ls!==rs&&!(col==="settings"&&ms===null))return false; // 本机有还没上传的修改：保留本机的（第一次同步时以云端的设置为准）
+  if(rs===null){delete m[k];
+    if(col==="book")delete S.book[k];else if(col==="known")delete S.known[k];else if(col==="forced")delete S.forced[k];
+    else if(col==="arts"){S.arts=S.arts.filter(a=>a.id!==k);if(S.cur===k){S.cur=null;A=null}}}
+  else{m[k]=rs;const v=Object.assign({},data);delete v.up;delete v.del;
+    if(col==="book")S.book[k]=v;else if(col==="known")S.known[k]=v.v;else if(col==="forced")S.forced[k]=v.v;
+    else if(col==="settings"){for(const f of["level","rate","lay","auto"])if(f in v)S[f]=v[f]}
+    else if(col==="arts"){const i=S.arts.findIndex(a=>a.id===k);if(i<0)S.arts.push(v);else S.arts[i]=v;S.arts.sort((a,b)=>b.at-a.at);
+      if(S.cur===k&&(!A||A.text!==v.text))A=analyze(v.text)}}
+  return true};
+const listen=()=>{unsubs.forEach(u=>u());unsubs=[];setSync("loading");const first=new Set();
+  const done=()=>{saveLocal();refresh();syncPush();if(first.size===COLS.length&&navigator.onLine!==false)setSync("ok")};
+  for(const col of COLS){
+    if(col==="settings")unsubs.push(fdb.doc("users/"+who.uid).onSnapshot({includeMetadataChanges:true},snap=>{
+      if(!snap.metadata.hasPendingWrites&&snap.exists)applyRemote("settings","s",snap.data());
+      if(!snap.metadata.fromCache)first.add(col);done()},syncErr));
+    else unsubs.push(fdb.collection("users/"+who.uid+"/"+col).onSnapshot({includeMetadataChanges:true},snap=>{
+      snap.docChanges().forEach(ch=>{if(ch.doc.metadata.hasPendingWrites)return;applyRemote(col,ch.doc.id,ch.type==="removed"?null:ch.doc.data())});
+      if(!snap.metadata.fromCache)first.add(col);done()},syncErr))}};
+const switchUser=u=>{const nw=u?{uid:u.uid,email:u.email||""}:null;
+  if((nw&&nw.uid)!==(who&&who.uid)){who=nw;try{localStorage.setItem(WHO,JSON.stringify(who))}catch(e){}
+    KEY=keyOf(who&&who.uid);S=Object.assign(blank(),readLS(KEY,{}));mirror=readLS(KEY+":m",{});syncSt="";
+    const a=S.arts.find(a=>a.id===S.cur);A=a?analyze(a.text):null;$("txt").value=a?a.text:"";$("zhTxt").value=a&&a.zhSrc==="manual"?(a.zh||[]).join("\n"):"";selW=null;closeSheet();refresh()}
+  else if(nw){who=nw;try{localStorage.setItem(WHO,JSON.stringify(who))}catch(e){}}
+  unsubs.forEach(x=>x());unsubs=[];if(who&&fdb)listen();renderAcct()};
+const AERR={"auth/invalid-email":"邮箱格式不对","auth/missing-password":"请输入密码","auth/weak-password":"密码太短，至少要 6 位","auth/email-already-in-use":"这个邮箱已经注册过了，请直接登录",
+  "auth/invalid-credential":"邮箱或密码不对","auth/invalid-login-credentials":"邮箱或密码不对","auth/wrong-password":"邮箱或密码不对","auth/user-not-found":"这个邮箱还没有注册","auth/too-many-requests":"尝试次数太多，请过一会儿再试",
+  "auth/network-request-failed":"连不上网络，请检查网络后再试","auth/missing-email":"请输入邮箱"};
+const aerr=e=>AERR[e&&e.code]||("出错了："+((e&&e.code)||e));
+const guestHas=()=>{const g=readLS(keyOf(null),null);return g&&(Object.keys(g.book||{}).length||Object.keys(g.known||{}).length||(g.arts||[]).length)?g:null};
+const renderAcct=()=>{
+  $("acctBox").hidden=!CFG;$("acctBtn").hidden=!CFG;if(!CFG)return;
+  $("acctBtn").textContent=who?"👤 "+(who.email||"已登录").split("@")[0]:"登录";
+  if(!who){$("acct").innerHTML=`<p class="st">登录后，单词本会自动上传。换一部手机或电脑，登录同一个账号就能看到。家里每个人用自己的账号，数据互不影响。不登录也能用，数据只保存在这台设备上。</p>
+    <form class="form" id="authForm" autocomplete="on"><input type="email" id="aEmail" placeholder="邮箱" autocomplete="email" required><input type="password" id="aPw" placeholder="密码（至少 6 位）" autocomplete="current-password">
+    <div class="btns" style="margin:0"><button class="b1" type="submit">登录</button><button class="b2" type="button" id="aUp">注册新账号</button><button class="b2" type="button" id="aReset">忘记密码</button></div>
+    <div class="err" id="aErr" role="alert"></div></form>${fb?"":`<p class="sync">${navigator.onLine===false?"现在没有网络，联网后才能登录。":"正在连接账号服务…"}</p>`}`;return}
+  const g=guestHas(),gm=readLS(KEY+":gm",false);
+  $("acct").innerHTML=`<p>已登录：<b>${esc(who.email)}</b></p><p class="sync" id="syncSt"></p>
+    ${g&&!gm?`<p class="st">这台设备上还有登录前保存的单词。如果那些是你的，可以合并到这个账号。</p><div class="btns"><button class="b1" id="aMerge">把本机原有的数据合并到这个账号</button><button class="b2" id="aNoMerge">不用了</button></div>`:""}
+    <div class="btns"><button class="b2" id="aOut">退出登录</button></div>
+    <p class="st">退出后，这个账号的数据仍然在云端，下次登录会自动下载。</p>`;
+  setSync(syncSt||(fb?"loading":"offline"))};
+document.addEventListener("submit",async e=>{if(e.target.id!=="authForm")return;e.preventDefault();if(!auth){$("aErr").textContent="账号服务还没连上，请稍后再试";return}
+  try{$("aErr").textContent="正在登录…";await auth.signInWithEmailAndPassword($("aEmail").value.trim(),$("aPw").value);toast("登录成功")}catch(x){$("aErr").textContent=aerr(x)}});
+document.addEventListener("click",async e=>{const id=e.target.id;
+  if(id==="acctBtn"){showTab("set");return}
+  if(id==="aUp"){if(!auth)return;try{$("aErr").textContent="正在注册…";await auth.createUserWithEmailAndPassword($("aEmail").value.trim(),$("aPw").value);toast("注册成功，已登录")}catch(x){$("aErr").textContent=aerr(x)}}
+  if(id==="aReset"){if(!auth)return;const em=$("aEmail").value.trim();if(!em){$("aErr").textContent="请先在上面填写邮箱";return}
+    try{await auth.sendPasswordResetEmail(em);$("aErr").textContent="重设密码的邮件已发送，请查收（也看看垃圾邮件）"}catch(x){$("aErr").textContent=aerr(x)}}
+  if(id==="aOut"){if(auth)await auth.signOut().catch(()=>{});else switchUser(null);toast("已退出登录")}
+  if(id==="aMerge"){const g=guestHas();if(g)mergeData(g);try{localStorage.setItem(KEY+":gm","true")}catch(x){}renderAcct();toast("已合并到这个账号")}
+  if(id==="aNoMerge"){try{localStorage.setItem(KEY+":gm","true")}catch(x){}renderAcct()}
+});
+addEventListener("online",()=>{if(!fb&&CFG)initSync();else if(who&&fdb)setSync(syncSt==="ok"?"ok":"loading")});
+addEventListener("offline",()=>{if(who)setSync("offline")});
+let initing=false;
+const initSync=async()=>{if(!CFG||fb||initing)return;initing=true;renderAcct();
+  try{const base="https://www.gstatic.com/firebasejs/"+FBV+"/";await loadScript(base+"firebase-app-compat.js");await loadScript(base+"firebase-auth-compat.js");await loadScript(base+"firebase-firestore-compat.js");
+    fb=window.firebase;fb.initializeApp(CFG);auth=fb.auth();fdb=fb.firestore();try{await fdb.enablePersistence({synchronizeTabs:true})}catch(x){}
+    auth.onAuthStateChanged(u=>switchUser(u))}
+  catch(x){fb=null;if(who)setSync("offline")}
+  initing=false;renderAcct()};
 
 /* ---------- 启动 ---------- */
 if(!DM.size){document.querySelector("main").innerHTML='<div class="empty">词典没有加载成功，请刷新页面。</div>'}
 else{const a=S.arts.find(a=>a.id===S.cur);if(a){$("txt").value=a.text;if(a.zhSrc==="manual")$("zhTxt").value=(a.zh||[]).join("\n");A=analyze(a.text)}refresh();autoTr();if(!S.level)toast("第一次使用：请在「设置」里选一下你的英语程度")}
+renderAcct();initSync();
 let rzT;addEventListener("resize",()=>{if(!S.lay&&A){clearTimeout(rzT);rzT=setTimeout(renderRead,200)}});
 if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{});
 }
