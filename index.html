@@ -299,16 +299,35 @@ const setMs=(w,on)=>{if(S.book[w]){S.book[w].ms=on;save();refresh()}};
 /* ---------- 翻译 ---------- */
 const curArt=()=>S.arts.find(a=>a.id===S.cur);
 const TR={busy:false,n:0,err:""};
-const gtx=async q=>{const r=await fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q="+encodeURIComponent(q));
-  if(!r.ok)throw new Error("http "+r.status);const j=await r.json();return(j[0]||[]).map(x=>x&&x[0]||"").join("")};
-const chunks=t=>{if(t.length<=1500)return[t];const out=[];let cur="";for(const piece of t.match(/[^.!?]+[.!?]*\s*/g)||[t]){if((cur+piece).length>1500&&cur){out.push(cur);cur=""}cur+=piece}if(cur)out.push(cur);return out};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const getJSON=async(u,ms=15000)=>{const c=new AbortController();const t=setTimeout(()=>c.abort(),ms);
+  try{const r=await fetch(u,{signal:c.signal,referrerPolicy:"no-referrer"});if(!r.ok)throw new Error("HTTP "+r.status);return await r.json()}
+  catch(e){throw new Error(e.name==="AbortError"?"超时":(/fetch|load failed|network/i.test(e.message||"")?"连接不上，可能被拦截或暂时限制":(e.message||"网络错误")))}finally{clearTimeout(t)}};
+// 谷歌翻译（免费接口）
+const viaGoogle=async q=>{const j=await getJSON("https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q="+encodeURIComponent(q));
+  const z=(j&&j[0]||[]).map(x=>x&&x[0]||"").join("");if(!z)throw new Error("谷歌没有返回结果");return z};
+// MyMemory（免费翻译服务，每天有字数上限）
+const viaMyMemory=async q=>{const j=await getJSON("https://api.mymemory.translated.net/get?langpair=en|zh-CN&q="+encodeURIComponent(q));
+  const z=j&&j.responseData&&j.responseData.translatedText;
+  if(!z||+j.responseStatus!==200||/MYMEMORY WARNING|QUERY LENGTH LIMIT/i.test(z))throw new Error(+j.responseStatus===429?"MyMemory 今天的免费额度用完了":"MyMemory 没有返回结果");return z};
+const ENG={google:{fn:viaGoogle,max:800,name:"谷歌自动翻译"},mymemory:{fn:viaMyMemory,max:450,name:"MyMemory 自动翻译"}};
+const chunks=(t,max)=>{if(t.length<=max)return[t];const out=[];let cur="";
+  for(let piece of t.match(/[^.!?;]+[.!?;]*\s*/g)||[t]){while(piece.length>max){const cut=piece.lastIndexOf(" ",max)>max/2?piece.lastIndexOf(" ",max):max;if(cur){out.push(cur);cur=""}out.push(piece.slice(0,cut));piece=piece.slice(cut)}
+    if((cur+piece).length>max&&cur){out.push(cur);cur=""}cur+=piece}if(cur)out.push(cur);return out};
+const trPara=async(text,eng)=>{const E=ENG[eng];let z="";for(const c of chunks(text,E.max)){let r;
+    try{r=await E.fn(c)}catch(e){await sleep(1500);r=await E.fn(c)}z+=r;await sleep(200)}return z};
 const translate=async()=>{const art=curArt();if(!art||!A||TR.busy)return;
-  TR.busy=true;TR.err="";TR.n=0;const id=art.id;const zh=[];renderRead();
-  try{for(const[ps,pe]of A.paras){let z="";for(const c of chunks(A.text.slice(ps,pe)))z+=await gtx(c);zh.push(z);TR.n++;
-      if(S.cur!==id)throw new Error("moved");art.zh=zh.slice();art.zhSrc="auto";renderRead()}
-    save()}
-  catch(e){if(e.message!=="moved")TR.err=navigator.onLine===false?"没有联网，暂时不能自动翻译。":"自动翻译失败了，可能是网络问题或翻译接口暂时不能用。";if(zh.length){art.zh=zh;save()}}
-  TR.busy=false;renderRead()};
+  TR.busy=true;TR.err="";const id=art.id;const zh=(art.zh||[]).slice(0,A.paras.length);TR.n=zh.filter(Boolean).length;renderRead();
+  const errs=[];
+  for(const eng of ["google","mymemory"]){
+    try{for(let i=0;i<A.paras.length;i++){if(zh[i])continue;const[ps,pe]=A.paras[i];
+        zh[i]=await trPara(A.text.slice(ps,pe),eng);TR.n=zh.filter(Boolean).length;
+        if(S.cur!==id)throw new Error("moved");art.zh=zh.slice();art.zhSrc=eng;renderRead()}
+      errs.length=0;break}
+    catch(e){if(e.message==="moved"){TR.busy=false;return}errs.push(ENG[eng].name.replace("自动翻译","")+"："+e.message);if(zh.some(Boolean)){art.zh=zh.slice();art.zhSrc=art.zhSrc||eng}}
+  }
+  if(errs.length)TR.err=(navigator.onLine===false?"没有联网，暂时不能自动翻译。":"自动翻译失败了。")+"（"+errs.join("；")+"）";
+  save();TR.busy=false;renderRead()};
 const autoTr=()=>{const art=curArt();if(S.auto!==false&&art&&!(art.zh&&art.zh.filter(Boolean).length))translate()};
 
 /* ---------- 渲染 ---------- */
@@ -332,7 +351,7 @@ const renderRead=()=>{
   const done=zh.filter(Boolean).length;
   $("trbar").innerHTML=TR.busy?`正在翻译… ${TR.n}/${A.paras.length} 段`:
     (TR.err?`<span>${esc(TR.err)}</span><button class="pill" id="trRetry">重新翻译</button><button class="pill" id="trManual">自己粘贴翻译</button>`:
-    (done?`<span>中文：${art&&art.zhSrc==="manual"?"自己粘贴的翻译":"谷歌自动翻译"}</span><button class="pill" id="trManual">修改翻译</button>${art&&art.zhSrc!=="manual"?`<button class="pill" id="trRetry">重新翻译</button>`:""}`:
+    (done?`<span>中文：${art&&art.zhSrc==="manual"?"自己粘贴的翻译":((ENG[art&&art.zhSrc]||ENG.google).name)}</span><button class="pill" id="trManual">修改翻译</button>${art&&art.zhSrc!=="manual"?`<button class="pill" id="trRetry">重新翻译</button>`:""}`:
     `<button class="pill" id="trRetry">自动翻译</button><button class="pill" id="trManual">自己粘贴翻译</button>`));
   const nw=newWords().length,uniq=A.words.size;
   $("stat").innerHTML=`<span>不同的词 <b>${uniq}</b></span><span>生词 <b>${nw}</b></span><span>生词比例 <b>${uniq?Math.round(nw/uniq*100):0}%</b></span><span>程度：${esc((LEVELS.find(l=>l[0]===S.level)||[,"高中"])[1])}</span>`;
@@ -432,7 +451,7 @@ document.addEventListener("click",e=>{
   if((x=g(".t[data-sayraw]")))return speak(x.dataset.sayraw,"en");
   if((x=g("[data-lay]"))){S.lay=x.dataset.lay;save();renderRead();return}
   if((x=g("[data-auto]"))){S.auto=x.dataset.auto==="1";save();renderSet();if(S.auto)autoTr();return}
-  if(g("#trRetry")){const a=curArt();if(a){a.zh=null;a.zhSrc=""}TR.err="";translate();return}
+  if(g("#trRetry")){const a=curArt();if(a&&!TR.err){a.zh=null;a.zhSrc=""}TR.err="";translate();return}
   if(g("#trManual")){const a=curArt();$("zhTxt").value=a&&a.zh?a.zh.join("\n"):"";$("zhBox").open=true;$("editor").hidden=false;$("reader").hidden=true;closeSheet();$("zhTxt").focus();return}
   if((x=g("#shx")))return closeSheet();
   if((x=g("[data-add2]")))return addBook(x.dataset.add2,!S.book[x.dataset.add2]);
