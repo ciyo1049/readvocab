@@ -36,12 +36,23 @@ textarea{width:100%;min-height:220px;padding:12px;border:1px solid var(--line);b
 .b2[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .stat{display:flex;flex-wrap:wrap;gap:8px 18px;padding:10px 14px;background:var(--card);border-radius:12px;margin:12px 0;font-size:14px}
 .stat b{font-size:18px}
-.read{font-size:18px;line-height:1.9;padding:14px;border:1px solid var(--line);border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 .t{cursor:pointer;border-radius:4px}
 .t:hover{background:var(--line)}
 .t.nw{background:var(--hl);font-weight:600;padding:0 2px}
 .t.bk{background:var(--hlOn);color:#fff;font-weight:600;padding:0 2px}
 .t.sel{outline:2px solid var(--acc)}
+.paras{display:grid;gap:14px}
+.pr{display:grid;gap:6px 22px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;position:relative}
+.pr .en{font-size:18px;line-height:1.85;white-space:pre-wrap;overflow-wrap:anywhere;padding-right:40px}
+.pr .zh{font-size:16px;line-height:1.8;color:var(--sub)}
+.pr .zh.wait{font-style:italic;opacity:.7}
+.pr .say{position:absolute;top:8px;right:8px;width:36px;height:36px}
+.lay-lr .pr{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.lay-lr .pr .zh{border-left:2px solid var(--line);padding-left:16px;padding-right:40px}
+.lay-lr .pr .en{padding-right:0}
+.lay-tb .pr .zh{border-top:1px dashed var(--line);padding-top:8px}
+.lay-en .pr .zh{display:none}
+.trbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0;font-size:14px;color:var(--sub)}
 .legend{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--sub);margin:8px 0}
 .legend i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:4px}
 .hist{display:grid;gap:6px;margin-top:10px}
@@ -91,7 +102,7 @@ textarea{width:100%;min-height:220px;padding:12px;border:1px solid var(--line);b
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:20px;font-size:14px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.on{opacity:1}
 @media(prefers-reduced-motion:reduce){.sheet,.toast{transition:none}}
-@media(max-width:600px){.read{font-size:17px;padding:10px}.tabs button{padding:0 10px;font-size:14px}}
+@media(max-width:600px){.pr .en{font-size:17px}.pr{padding:10px}.lay-lr .pr{gap:6px 12px}.lay-lr .pr .zh{padding-left:10px;font-size:15px}.tabs button{padding:0 10px;font-size:14px}}
 </style>
 </head>
 <body>
@@ -111,6 +122,10 @@ textarea{width:100%;min-height:220px;padding:12px;border:1px solid var(--line);b
     <h2>粘贴英文文章</h2>
     <p class="st">把要读的英文粘贴到下面，点「找出生词」。程序会按你的程度标出生词，并做成单词榜。</p>
     <textarea id="txt" placeholder="在这里粘贴英文文章…" spellcheck="false"></textarea>
+    <details id="zhBox" style="margin-top:10px"><summary style="cursor:pointer;min-height:44px;display:flex;align-items:center">（可选）自己粘贴中文翻译</summary>
+      <p class="st">不填的话，程序会自动翻译。自己粘贴时，请让中文和英文的段落一一对应（每段一行）。</p>
+      <textarea id="zhTxt" style="min-height:140px" placeholder="在这里粘贴中文翻译…"></textarea>
+    </details>
     <div class="btns">
       <button class="b1" id="go">找出生词</button>
       <button class="b2" id="paste">从剪贴板粘贴</button>
@@ -121,8 +136,10 @@ textarea{width:100%;min-height:220px;padding:12px;border:1px solid var(--line);b
   <div id="reader" hidden>
     <div class="btns"><button class="b2" id="edit">← 换一篇 / 修改</button><button class="b1" id="toList">看单词榜</button></div>
     <div class="stat" id="stat"></div>
-    <div class="legend"><span><i style="background:var(--hl)"></i>生词</span><span><i style="background:var(--hlOn)"></i>在单词本里</span><span>点任何一个词都能查意思、听发音</span></div>
-    <div class="read" id="read" lang="en"></div>
+    <div class="seg" role="group" aria-label="对照方式"><button class="b2" data-lay="lr">左右对照</button><button class="b2" data-lay="tb">上下对照</button><button class="b2" data-lay="en">只看英文</button></div>
+    <div class="trbar" id="trbar"></div>
+    <div class="legend"><span><i style="background:var(--hl)"></i>生词</span><span><i style="background:var(--hlOn)"></i>在单词本里</span><span>点文章里的任何一个词，会自动发音并显示意思</span></div>
+    <div class="paras" id="read"></div>
   </div>
   <h2 style="margin-top:28px">最近的文章</h2>
   <div class="hist" id="hist"></div>
@@ -157,6 +174,11 @@ textarea{width:100%;min-height:220px;padding:12px;border:1px solid var(--line);b
     <h2>我的英语程度</h2>
     <p class="st">程序会把超出这个程度的词当作生词。用的时候点「我认识」，程序会记住，越用越准。</p>
     <div class="opt" id="levels"></div>
+  </div>
+  <div class="box">
+    <h2>自动翻译</h2>
+    <p class="st">打开后，程序会把文章发送到谷歌翻译的免费接口，自动得到中文翻译（需要联网）。这个接口不是谷歌正式开放的，将来可能失效，到时可以自己粘贴中文翻译。翻译好的中文会保存下来，之后离线也能看。</p>
+    <div class="seg"><button class="b2" data-auto="1">打开</button><button class="b2" data-auto="0">关闭</button></div>
   </div>
   <div class="box">
     <h2>朗读语速</h2>
@@ -197,7 +219,7 @@ const LEVELS=[[1,"初中","中考词汇，约 1500 词"],[2,"高中","高考词�
 const TH={1:1500,2:3500,3:4500,4:6500,5:8000,6:10000};
 const LVNAME={1:"初中",2:"高中",3:"四级",4:"六级",5:"考研",6:"雅思托福",7:"GRE"};
 const KEY="readvocab-v1";
-let S={level:0,rate:1,known:{},forced:{},book:{},arts:[],cur:null};
+let S={level:0,rate:1,known:{},forced:{},book:{},arts:[],cur:null,lay:"",auto:true};
 try{const o=JSON.parse(localStorage.getItem(KEY)||"null");if(o)S=Object.assign(S,o)}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("保存失败：浏览器存储空间不足")}};
 const toast=m=>{const t=$("toast");t.textContent=m;t.classList.add("on");clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove("on"),1800)};
@@ -247,7 +269,8 @@ const analyze=text=>{
   const words=new Map();let total=0;
   toks.forEach(t=>{if(!t.w)return;total++;if(t.name)return;
     if(!words.has(t.w))words.set(t.w,{w:t.w,count:0,si:t.si,first:t.s,raw:text.slice(t.s,t.e)});words.get(t.w).count++});
-  return{text,toks,sents,words,total};
+  const paras=[];const pre=/[^\n]+/g;while((m=pre.exec(text))){if(m[0].trim())paras.push([m.index,m.index+m[0].length])}
+  return{text,toks,sents,words,total,paras};
 };
 const sentOf=(si,raw)=>{const[s,e]=A.sents[si]||[0,0];let t=A.text.slice(s,e).trim();if(t.length>220)t=t.slice(0,217)+"…";return{t,raw}};
 const sentHTML=(t,raw)=>{const i=t.toLowerCase().indexOf(String(raw).toLowerCase());return i<0?esc(t):esc(t.slice(0,i))+"<b>"+esc(t.slice(i,i+raw.length))+"</b>"+esc(t.slice(i+raw.length))};
@@ -273,17 +296,44 @@ const addBook=(w,on)=>{if(on){if(!S.book[w]){const x=A&&A.words.get(w);const st=
 const setKnown=w=>{S.known[w]=Date.now();delete S.forced[w];save();refresh();toast(`已记下：你认识 ${w}`)};
 const setMs=(w,on)=>{if(S.book[w]){S.book[w].ms=on;save();refresh()}};
 
+/* ---------- 翻译 ---------- */
+const curArt=()=>S.arts.find(a=>a.id===S.cur);
+const TR={busy:false,n:0,err:""};
+const gtx=async q=>{const r=await fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q="+encodeURIComponent(q));
+  if(!r.ok)throw new Error("http "+r.status);const j=await r.json();return(j[0]||[]).map(x=>x&&x[0]||"").join("")};
+const chunks=t=>{if(t.length<=1500)return[t];const out=[];let cur="";for(const piece of t.match(/[^.!?]+[.!?]*\s*/g)||[t]){if((cur+piece).length>1500&&cur){out.push(cur);cur=""}cur+=piece}if(cur)out.push(cur);return out};
+const translate=async()=>{const art=curArt();if(!art||!A||TR.busy)return;
+  TR.busy=true;TR.err="";TR.n=0;const id=art.id;const zh=[];renderRead();
+  try{for(const[ps,pe]of A.paras){let z="";for(const c of chunks(A.text.slice(ps,pe)))z+=await gtx(c);zh.push(z);TR.n++;
+      if(S.cur!==id)throw new Error("moved");art.zh=zh.slice();art.zhSrc="auto";renderRead()}
+    save()}
+  catch(e){if(e.message!=="moved")TR.err=navigator.onLine===false?"没有联网，暂时不能自动翻译。":"自动翻译失败了，可能是网络问题或翻译接口暂时不能用。";if(zh.length){art.zh=zh;save()}}
+  TR.busy=false;renderRead()};
+const autoTr=()=>{const art=curArt();if(S.auto!==false&&art&&!(art.zh&&art.zh.filter(Boolean).length))translate()};
+
 /* ---------- 渲染 ---------- */
 let tab="read",sortHard=false,filt="todo",quiz=false,selW=null;
 const renderRead=()=>{
   if(!A){$("editor").hidden=false;$("reader").hidden=true;return}
   $("editor").hidden=true;$("reader").hidden=false;
-  let h="",p=0;
-  for(const t of A.toks){h+=esc(A.text.slice(p,t.s));const raw=A.text.slice(t.s,t.e);
-    if(t.w&&!(t.name&&!isNew(t.w))){const inb=S.book[t.w],cls=inb&&!inb.ms?" bk":(!inb&&isNew(t.w)&&!t.name?" nw":"");
-      h+=`<span class="t${cls}${selW===t.w?" sel":""}" data-w="${esc(t.w)}" data-raw="${esc(raw)}" data-si="${t.si}">${esc(raw)}</span>`}
-    else h+=esc(raw);p=t.e}
-  h+=esc(A.text.slice(p));$("read").innerHTML=h;
+  const art=curArt(),zh=(art&&art.zh)||[];const lay=S.lay||(innerWidth>=720?"lr":"tb");
+  $("read").className="paras lay-"+lay;document.querySelectorAll("[data-lay]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.lay===lay)));
+  let ti=0,h="";
+  A.paras.forEach(([ps,pe],pi)=>{let e="",p=ps;
+    while(ti<A.toks.length&&A.toks[ti].s<ps)ti++;
+    while(ti<A.toks.length&&A.toks[ti].e<=pe){const t=A.toks[ti++];e+=esc(A.text.slice(p,t.s));const raw=A.text.slice(t.s,t.e);
+      if(t.w&&!(t.name&&!isNew(t.w))){const inb=S.book[t.w],cls=inb&&!inb.ms?" bk":(!inb&&isNew(t.w)&&!t.name?" nw":"");
+        e+=`<span class="t${cls}${selW===t.w?" sel":""}" tabindex="0" data-w="${esc(t.w)}" data-raw="${esc(raw)}">${esc(raw)}</span>`}
+      else e+=`<span class="t" data-sayraw="${esc(raw)}">${esc(raw)}</span>`;p=t.e}
+    e+=esc(A.text.slice(p,pe));
+    const z=zh[pi];const zt=z?esc(z):(TR.busy?"正在翻译…":(lay==="en"?"":"（还没有翻译）"));
+    h+=`<div class="pr"><div class="en" lang="en">${e}</div><div class="zh${z?"":" wait"}" lang="zh-CN">${zt}</div>${sayBtn(A.text.slice(ps,pe).trim())}</div>`});
+  $("read").innerHTML=h;
+  const done=zh.filter(Boolean).length;
+  $("trbar").innerHTML=TR.busy?`正在翻译… ${TR.n}/${A.paras.length} 段`:
+    (TR.err?`<span>${esc(TR.err)}</span><button class="pill" id="trRetry">重新翻译</button><button class="pill" id="trManual">自己粘贴翻译</button>`:
+    (done?`<span>中文：${art&&art.zhSrc==="manual"?"自己粘贴的翻译":"谷歌自动翻译"}</span><button class="pill" id="trManual">修改翻译</button>${art&&art.zhSrc!=="manual"?`<button class="pill" id="trRetry">重新翻译</button>`:""}`:
+    `<button class="pill" id="trRetry">自动翻译</button><button class="pill" id="trManual">自己粘贴翻译</button>`));
   const nw=newWords().length,uniq=A.words.size;
   $("stat").innerHTML=`<span>不同的词 <b>${uniq}</b></span><span>生词 <b>${nw}</b></span><span>生词比例 <b>${uniq?Math.round(nw/uniq*100):0}%</b></span><span>程度：${esc((LEVELS.find(l=>l[0]===S.level)||[,"高中"])[1])}</span>`;
 };
@@ -315,6 +365,7 @@ const renderBook=()=>{
 };
 const renderSet=()=>{
   $("levels").innerHTML=LEVELS.map(([n,t,d])=>`<label><input type="radio" name="lv" value="${n}" ${S.level===n?"checked":""}><span>${t}<small>${d}</small></span></label>`).join("");
+  document.querySelectorAll("[data-auto]").forEach(b=>b.setAttribute("aria-pressed",String((b.dataset.auto==="1")===(S.auto!==false))));
   document.querySelectorAll("[data-rate]").forEach(b=>b.setAttribute("aria-pressed",String(+b.dataset.rate===(S.rate||1))));
   const ks=Object.keys(S.known).sort();$("nKnown").textContent=`（${ks.length} 个）`;
   $("knownList").innerHTML=ks.length?`<div class="acts">${ks.map(w=>`<button class="pill" data-unknown="${esc(w)}" title="点一下取消">${esc(w)} ×</button>`).join("")}</div>`:`<div class="st">还没有。</div>`;
@@ -326,7 +377,7 @@ const refresh=()=>{
 };
 
 /* ---------- 单词卡 ---------- */
-const openSheet=(w,keep)=>{
+const openSheet=(w,keep,quiet)=>{
   selW=w;const r=DM.get(w);if(!r)return;const inb=S.book[w];const nw=isNew(w);
   $("sheetIn").innerHTML=`<div class="hd">${sayBtn(w)}<div><span class="w" lang="en">${esc(w)}</span>${ipa(w)}${lvTag(w)}</div><button class="x" id="shx" aria-label="关闭">×</button></div>
   <div class="mean" style="margin:10px 0;font-size:17px">${esc(r[2])}</div>
@@ -365,8 +416,11 @@ const drawRev=()=>{
 const go=()=>{const text=$("txt").value.trim();if(!text){toast("请先粘贴英文文章");return}
   if(!S.level){showTab("set");toast("请先选一下你的英语程度");pendingGo=true;return}
   const title=(text.match(/[A-Za-z][^\n]{0,60}/)||[text.slice(0,40)])[0].split(/\s+/).slice(0,8).join(" ");
-  const id=Date.now().toString(36);S.arts=S.arts.filter(a=>a.text!==text);S.arts.unshift({id,title,text,at:Date.now()});S.arts=S.arts.slice(0,30);S.cur=id;save();
-  A=analyze(text);closeSheet();refresh();window.scrollTo(0,0)};
+  const id=Date.now().toString(36);const old=S.arts.find(a=>a.text===text);const zm=$("zhTxt").value.trim();
+  S.arts=S.arts.filter(a=>a.text!==text);const art={id,title,text,at:Date.now()};
+  if(zm){art.zh=zm.split(/\n+/).map(x=>x.trim()).filter(Boolean);art.zhSrc="manual"}else if(old&&old.zh){art.zh=old.zh;art.zhSrc=old.zhSrc}
+  S.arts.unshift(art);S.arts=S.arts.slice(0,30);S.cur=id;save();
+  A=analyze(text);TR.err="";closeSheet();refresh();window.scrollTo(0,0);if(!zm)autoTr()};
 let pendingGo=false;
 const showTab=t=>{tab=t;document.querySelectorAll("[data-tab]").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.tab===t)));
   ["read","list","book","set"].forEach(n=>$("tab-"+n).hidden=n!==t);if(t!=="book"&&RQ){RQ=null;$("rev").hidden=true;$("book").hidden=false}window.scrollTo(0,0)};
@@ -374,7 +428,12 @@ document.addEventListener("click",e=>{
   const g=s=>e.target.closest(s);let x;
   if((x=g("[data-tab]")))return showTab(x.dataset.tab);
   if((x=g(".say")))return speak(x.dataset.say,x.dataset.l,x);
-  if((x=g(".t[data-w]")))return openSheet(x.dataset.w);
+  if((x=g(".t[data-w]"))){speak(x.dataset.raw||x.dataset.w,"en");return openSheet(x.dataset.w,false,true)}
+  if((x=g(".t[data-sayraw]")))return speak(x.dataset.sayraw,"en");
+  if((x=g("[data-lay]"))){S.lay=x.dataset.lay;save();renderRead();return}
+  if((x=g("[data-auto]"))){S.auto=x.dataset.auto==="1";save();renderSet();if(S.auto)autoTr();return}
+  if(g("#trRetry")){const a=curArt();if(a){a.zh=null;a.zhSrc=""}TR.err="";translate();return}
+  if(g("#trManual")){const a=curArt();$("zhTxt").value=a&&a.zh?a.zh.join("\n"):"";$("zhBox").open=true;$("editor").hidden=false;$("reader").hidden=true;closeSheet();$("zhTxt").focus();return}
   if((x=g("#shx")))return closeSheet();
   if((x=g("[data-add2]")))return addBook(x.dataset.add2,!S.book[x.dataset.add2]);
   if((x=g("[data-known]")))return setKnown(x.dataset.known);
@@ -385,7 +444,7 @@ document.addEventListener("click",e=>{
   if((x=g("[data-reveal].hide")))return x.classList.remove("hide");
   if((x=g("[data-f]"))){filt=x.dataset.f;renderBook();return}
   if((x=g("[data-rate]"))){S.rate=+x.dataset.rate;save();renderSet();return}
-  if((x=g("[data-open]"))){const a=S.arts.find(a=>a.id===x.dataset.open);if(a){S.cur=a.id;save();$("txt").value=a.text;A=analyze(a.text);closeSheet();refresh();showTab("read")}return}
+  if((x=g("[data-open]"))){const a=S.arts.find(a=>a.id===x.dataset.open);if(a){S.cur=a.id;save();$("txt").value=a.text;$("zhTxt").value=a.zhSrc==="manual"?(a.zh||[]).join("\n"):"";A=analyze(a.text);TR.err="";closeSheet();refresh();showTab("read");autoTr()}return}
   if((x=g("[data-delart]"))){S.arts=S.arts.filter(a=>a.id!==x.dataset.delart);if(S.cur===x.dataset.delart){S.cur=null;A=null}save();refresh();return}
   if(g("#rShow")){RQ.show=true;drawRev();return}
   if(g("#rOk")){setMs(RQ.ws[RQ.i],true);RQ.ok++;RQ.i++;RQ.show=false;drawRev();return}
@@ -399,7 +458,7 @@ document.addEventListener("change",e=>{const c=e.target;
   if(c.name==="lv"){S.level=+c.value;save();if(A)A=analyze(A.text);refresh();toast("程度已设置");if(pendingGo){pendingGo=false;showTab("read");go()}}
   if(c.id==="impFile"&&c.files[0]){c.files[0].text().then(importData).catch(()=>toast("读取文件失败"));c.value=""}
 });
-document.addEventListener("keydown",e=>{if(e.key==="Escape")closeSheet();if((e.key==="Enter"||e.key===" ")&&e.target.matches(".t")){e.preventDefault();openSheet(e.target.dataset.w)}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeSheet();if((e.key==="Enter"||e.key===" ")&&e.target.matches(".t[data-w]")){e.preventDefault();speak(e.target.dataset.raw,"en");openSheet(e.target.dataset.w)}});
 $("go").onclick=go;
 $("clear").onclick=()=>{$("txt").value="";$("txt").focus()};
 $("paste").onclick=async()=>{try{$("txt").value=await navigator.clipboard.readText();toast("已粘贴")}catch(e){toast("请长按输入框，选「粘贴」");$("txt").focus()}};
@@ -427,7 +486,8 @@ $("impBtn").onclick=()=>{const t=$("impTxt").value.trim();if(t)importData(t);els
 
 /* ---------- 启动 ---------- */
 if(!DM.size){document.querySelector("main").innerHTML='<div class="empty">词典没有加载成功，请刷新页面。</div>'}
-else{const a=S.arts.find(a=>a.id===S.cur);if(a){$("txt").value=a.text;A=analyze(a.text)}refresh();if(!S.level)toast("第一次使用：请在「设置」里选一下你的英语程度")}
+else{const a=S.arts.find(a=>a.id===S.cur);if(a){$("txt").value=a.text;if(a.zhSrc==="manual")$("zhTxt").value=(a.zh||[]).join("\n");A=analyze(a.text)}refresh();autoTr();if(!S.level)toast("第一次使用：请在「设置」里选一下你的英语程度")}
+let rzT;addEventListener("resize",()=>{if(!S.lay&&A){clearTimeout(rzT);rzT=setTimeout(renderRead,200)}});
 if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{});
 }
 </script>
