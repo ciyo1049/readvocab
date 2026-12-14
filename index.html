@@ -118,6 +118,14 @@ textarea{width:100%;min-height:220px;padding:12px;border:1px solid var(--line);b
 .sync.ok{color:var(--ok)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:20px;font-size:14px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.on{opacity:1}
+.crop{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:10px}
+.crop[hidden]{display:none}
+.cropIn{background:var(--bg);border-radius:14px;padding:12px;max-width:100%;max-height:100%;overflow:auto;display:flex;flex-direction:column;align-items:center}
+.cropIn .st{margin:0 0 8px;text-align:center}
+.cropWrap{position:relative;line-height:0;touch-action:none;user-select:none;-webkit-user-select:none}
+#cropCv{max-width:calc(100vw - 44px);max-height:62vh;touch-action:none;cursor:crosshair}
+#cropBox{position:absolute;border:3px solid var(--acc);background:rgba(255,140,0,.15);pointer-events:none;display:none}
+.cropIn .btns{margin:10px 0 0;justify-content:center}
 @media(prefers-reduced-motion:reduce){.sheet,.toast{transition:none}}
 @media(max-width:600px){.pr .en{font-size:17px}.pr{padding:10px}.lay-lr .pr{gap:6px 12px}.lay-lr .pr .zh{padding-left:10px;font-size:15px}.tabs button{padding:0 10px;font-size:14px}}
 </style>
@@ -141,6 +149,13 @@ textarea{width:100%;min-height:220px;padding:12px;border:1px solid var(--line);b
     <textarea id="txt" placeholder="在这里粘贴英文文章…（也可以点下面的「📷 拍照 / 选图片」，从照片里识别英文）" spellcheck="false"></textarea>
     <input type="file" id="ocrFile" accept="image/*" hidden>
     <p class="st" id="ocrSt" role="status" hidden style="margin:8px 0 0"></p>
+    <div class="crop" id="crop" hidden role="dialog" aria-label="框出要识别的英文">
+      <div class="cropIn">
+        <p class="st">用手指在照片上拖出一个框，框住要识别的英文。<br>框得越准，认得越好（日文、图画、别的页面不要框进去）。</p>
+        <div class="cropWrap"><canvas id="cropCv"></canvas><div id="cropBox"></div></div>
+        <div class="btns"><button class="b1" id="cropGo">识别框里的英文</button><button class="b2" id="cropAll">整张识别</button><button class="b2" id="cropX">取消</button></div>
+      </div>
+    </div>
     <div class="seg" role="group" aria-label="翻译语言" style="margin-top:10px"><button class="b2" data-tl="zh">翻成中文</button><button class="b2" data-tl="ja">翻成日文</button></div>
     <details id="zhBox"><summary id="zhSum" style="cursor:pointer;min-height:44px;display:flex;align-items:center">（可选）自己粘贴中文翻译</summary>
       <p class="st" id="zhHint">不填的话，程序会自动翻译。自己粘贴时，请让中文和英文的段落一一对应（每段一行）。</p>
@@ -590,29 +605,80 @@ $("tbl").addEventListener("click",e=>{if(e.target.closest("#xlsx2"))exportXlsx()
 /* ---------- 照片识别英文（OCR：在本机识别，照片不上传） ---------- */
 let ocrW=null,ocrBusy=false;
 const ocrMsg=m=>{$("ocrSt").hidden=!m;$("ocrSt").textContent=m||""};
-const ocrLoad=async()=>{if(ocrW)return ocrW;
+let ocrP=null;
+const ocrLoad=()=>ocrP||(ocrP=(async()=>{
   if(!window.Tesseract)await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js");
-  ocrW=await Tesseract.createWorker("eng",1,{logger:m=>{if(m.status==="recognizing text")ocrMsg(`正在识别英文… ${Math.round((m.progress||0)*100)}%`);else ocrMsg("正在准备识别程序…（第一次要下载约 5MB，请稍等）")}});return ocrW};
+  ocrW=await Tesseract.createWorker("eng",1,{logger:m=>{if(!ocrBusy)return;if(m.status==="recognizing text")ocrMsg(`正在识别英文… ${Math.round((m.progress||0)*100)}%`);else ocrMsg("正在准备识别程序…（第一次要下载约 5MB，请稍等）")}});return ocrW})().catch(e=>{ocrP=null;throw e}));
 const ocrImg=f=>new Promise((ok,no)=>{const u=URL.createObjectURL(f),im=new Image();
-  im.onload=()=>{const s=Math.min(1,2200/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement("canvas");
-    c.width=Math.round(im.naturalWidth*s);c.height=Math.round(im.naturalHeight*s);c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c)};
-  im.onerror=()=>{URL.revokeObjectURL(u);no(new Error("img"))};im.src=u});
+  im.onload=()=>ok(im);im.onerror=()=>{URL.revokeObjectURL(u);no(new Error("img"))};im.src=u});
+// 把选中的范围切出来：小范围放大；变成灰度时取最暗的颜色通道，红字、蓝字也会变成黑字
+const ocrCut=(im,r)=>{const sw=r.w,sh=r.h,big=Math.max(sw,sh);let k=Math.min(3,Math.max(1,2000/sw));k=Math.min(k,2400/big);
+  const c=document.createElement("canvas");c.width=Math.max(1,Math.round(sw*k));c.height=Math.max(1,Math.round(sh*k));
+  const g=c.getContext("2d");g.imageSmoothingQuality="high";g.drawImage(im,r.x,r.y,sw,sh,0,0,c.width,c.height);
+  const d=g.getImageData(0,0,c.width,c.height),p=d.data;
+  for(let i=0;i<p.length;i+=4){const v=Math.min(p[i],p[i+1],p[i+2]);p[i]=p[i+1]=p[i+2]=v}
+  g.putImageData(d,0,0);return c};
+// 只留下像英文单词的部分（去掉日文、页码、图画被认错的乱码）
+const ocrWord=s=>{const m=String(s).replace(/^[\[\]|»~•·®©]+/,"").match(/^[("“'\[]*([A-Za-z][A-Za-z'’]*(?:-[A-Za-z]+)*)[.,!?;:"”')\]]*$/);return m?m[1]:null};
+const ocrKnown=w=>{w=w.toLowerCase().replace(/’/g,"'").replace(/'s$|n't$|'re$|'ll$|'ve$|'d$|'m$/,"");
+  return DM.has(w)||!!lemma(w)||w.split("-").every(x=>DM.has(x))};
+const ocrGood=x=>{const b=ocrWord(x.text);return!!b&&x.confidence>=55&&(b.length>1||/^[aAI]$/.test(b))&&ocrKnown(b)&&!(b.length<=3&&b===b.toUpperCase()&&b!=="I")};
+const ocrPick=data=>{const paras=[];
+  for(const pa of data.paragraphs||[]){const ls=[];
+    const L=(pa.lines||[]).map(l=>({c:l.confidence,ws:(l.words||[]).map(x=>({text:x.text,confidence:x.confidence}))})).filter(l=>l.ws.length);
+    for(let i=0;i+1<L.length;i++){const a=L[i].ws[L[i].ws.length-1],b=L[i+1].ws[0],m=a.text.match(/^(.*?)([A-Za-z]+)-$/),n=b.text.match(/^[a-z]/);
+      if(m&&n){const tail=(b.text.match(/^[a-z]+/)||[""])[0],j=DM.has((m[2]+tail).toLowerCase())&&!DM.has(m[2].toLowerCase());
+        L[i+1].ws[0]={text:m[1]+m[2]+(j?"":"-")+b.text,confidence:Math.min(a.confidence,b.confidence)};L[i].ws.pop()}}
+    for(const l of L){const ws=l.ws;if(!ws.length)continue;const good=ws.filter(ocrGood);
+      const kc=good.reduce((s,x)=>s+x.text.length,0),lc=ws.reduce((s,x)=>s+x.text.length,0)||1;
+      if(l.c>=80&&kc/lc>=0.6){const t=ws.filter(x=>ocrGood(x)||/^\(?\d+([.,:]\d+)*[.,)]?$/.test(x.text)||(ocrWord(x.text)&&x.confidence>=85)).map(x=>x.text.replace(/^[\[\]|»~•·®©]+/,"")).join(" ");if(t)ls.push(t)}
+      else if(good.length&&kc/lc>=0.3&&(good.length>=2||(kc>=4&&good[0].confidence>=80)))ls.push(good.map(x=>x.text.replace(/^[\[\]|»~•·®©]+/,"")).join(" "))}
+    if(ls.length)paras.push(ls.join("\n"))}
+  return paras.length?paras.join("\n\n"):String(data.text||"")};
+let CI=null,CR=null;
+const cropOpen=im=>{CI=im;CR=null;const cv=$("cropCv"),s=Math.min(1,1200/Math.max(im.naturalWidth,im.naturalHeight));
+  cv.width=Math.round(im.naturalWidth*s);cv.height=Math.round(im.naturalHeight*s);cv.getContext("2d").drawImage(im,0,0,cv.width,cv.height);
+  $("cropBox").style.display="none";$("crop").hidden=false;ocrMsg("");if(navigator.onLine!==false)ocrLoad().catch(()=>{})};
+const cropClose=()=>{$("crop").hidden=true;if(CI){URL.revokeObjectURL(CI.src);CI=null}};
+(()=>{const cv=$("cropCv");let st=null;
+  const pt=e=>{const b=cv.getBoundingClientRect();return{x:Math.min(Math.max(e.clientX-b.left,0),b.width),y:Math.min(Math.max(e.clientY-b.top,0),b.height),W:b.width,H:b.height}};
+  const draw=(a,b)=>{const x=Math.min(a.x,b.x),y=Math.min(a.y,b.y),w=Math.abs(a.x-b.x),h=Math.abs(a.y-b.y),bx=$("cropBox");
+    Object.assign(bx.style,{left:x+"px",top:y+"px",width:w+"px",height:h+"px",display:"block"});CR={x:x/a.W,y:y/a.H,w:w/a.W,h:h/a.H}};
+  cv.addEventListener("pointerdown",e=>{e.preventDefault();st=pt(e);cv.setPointerCapture(e.pointerId)});
+  cv.addEventListener("pointermove",e=>{if(st)draw(st,pt(e))});
+  cv.addEventListener("pointerup",e=>{if(st)draw(st,pt(e));st=null});
+  cv.addEventListener("pointercancel",()=>{st=null})})();
 // 行末连字符：拼起来是词典里的词（enor-mous）就去掉连字符，否则保留（floor-to-ceiling）；句子没结束的段落和下一段合并
 const ocrClean=t=>{const ps=String(t).replace(/\r/g,"").replace(/[‘’]/g,"'").replace(/[“”]/g,'"')
   .replace(/([A-Za-z]+)-[ \t]*\n\s*([a-z]+)/g,(m,a,b)=>DM.has((a+b).toLowerCase())&&!DM.has(a.toLowerCase())?a+b:a+"-"+b)
   .split(/\n\s*\n/).map(p=>p.replace(/\s*\n\s*/g," ").replace(/[ \t]+/g," ").trim()).filter(p=>/[A-Za-z]{2}/.test(p));
   const out=[];for(const p of ps){if(out.length&&!/[.!?:"')\]]$/.test(out[out.length-1])&&/^[a-z]/.test(p))out[out.length-1]+=" "+p;else out.push(p)}return out.join("\n\n")};
-const runOcr=async f=>{if(ocrBusy)return;ocrBusy=true;$("ocrBtn").disabled=true;
+const runOcr=async whole=>{if(ocrBusy||!CI)return;
+  const im=CI,N={w:im.naturalWidth,h:im.naturalHeight};let r={x:0,y:0,w:N.w,h:N.h};
+  if(!whole){if(!CR||CR.w<0.02||CR.h<0.01){toast("请先在照片上拖出一个框");return}
+    // 框的四周多留一点空白，手指框得稍微偏一点也不会切掉字
+    const px=CR.w*N.w*0.03+N.w*0.01,py=CR.h*N.h*0.25+N.h*0.005,x0=Math.max(0,CR.x*N.w-px),y0=Math.max(0,CR.y*N.h-py),
+      x1=Math.min(N.w,(CR.x+CR.w)*N.w+px),y1=Math.min(N.h,(CR.y+CR.h)*N.h+py);
+    r={x:Math.round(x0),y:Math.round(y0),w:Math.max(1,Math.round(x1-x0)),h:Math.max(1,Math.round(y1-y0))}}
+  $("crop").hidden=true;ocrBusy=true;$("ocrBtn").disabled=true;
   try{if(navigator.onLine===false&&!ocrW)throw new Error("offline");
-    ocrMsg("正在读取照片…");const cv=await ocrImg(f);const w=await ocrLoad();ocrMsg("正在识别英文… 0%");
-    const {data}=await w.recognize(cv);const t=ocrClean(data.text);
+    ocrMsg("正在处理照片…");const cv=ocrCut(im,r);cropClose();const w=await ocrLoad();ocrMsg("正在识别英文… 0%");
+    // 框选时用两种排版方式各认一次，留下认出英文单词更多的那次
+    const score=d=>(d.words||[]).filter(ocrGood).reduce((s,x)=>s+x.text.length*x.confidence,0);
+    await w.setParameters({tessedit_pageseg_mode:"3"});let {data}=await w.recognize(cv);
+    if(!whole){await w.setParameters({tessedit_pageseg_mode:"11"});const d2=(await w.recognize(cv)).data;if(score(d2)>score(data)*1.1)data=d2;await w.setParameters({tessedit_pageseg_mode:"3"})}
+    const t=ocrClean(ocrPick(data));
     if(!t){ocrMsg("没有在照片里找到英文。请拍得近一点、清楚一点，再试一次。");return}
     const box=$("txt");box.value=box.value.trim()?box.value.trim()+"\n\n"+t:t;
     ocrMsg((data.confidence<60?"识别完成，但照片不太清楚，可能有错字。":"识别完成。")+"请看一下文字有没有错，再点「找出生词」。");box.focus();box.scrollTop=box.scrollHeight}
-  catch(e){ocrMsg(e.message==="offline"?"识别照片需要联网（第一次要下载识别程序）。":e.message==="img"?"这张图片打不开，请换一张。":"识别失败了，请稍后再试。");if(e.message!=="img"&&e.message!=="offline"){try{ocrW&&ocrW.terminate()}catch(x){}ocrW=null}}
-  finally{ocrBusy=false;$("ocrBtn").disabled=false}};
+  catch(e){ocrMsg(e.message==="offline"?"识别照片需要联网（第一次要下载识别程序）。":e.message==="img"?"这张图片打不开，请换一张。":"识别失败了，请稍后再试。");if(e.message!=="img"&&e.message!=="offline"){try{ocrW&&ocrW.terminate()}catch(x){}ocrW=null;ocrP=null}}
+  finally{ocrBusy=false;$("ocrBtn").disabled=false;cropClose()}};
 $("ocrBtn").onclick=()=>$("ocrFile").click();
-$("ocrFile").onchange=e=>{const f=e.target.files[0];e.target.value="";if(f)runOcr(f)};
+$("ocrFile").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
+  try{cropOpen(await ocrImg(f))}catch(x){ocrMsg("这张图片打不开，请换一张。")}};
+$("cropGo").onclick=()=>runOcr(false);
+$("cropAll").onclick=()=>runOcr(true);
+$("cropX").onclick=cropClose;
 $("go").onclick=go;
 $("clear").onclick=()=>{$("txt").value="";$("txt").focus()};
 $("paste").onclick=async()=>{try{$("txt").value=await navigator.clipboard.readText();toast("已粘贴")}catch(e){toast("请长按输入框，选「粘贴」");$("txt").focus()}};
