@@ -138,7 +138,9 @@ textarea{width:100%;min-height:220px;padding:12px;border:1px solid var(--line);b
   <div id="editor">
     <h2>粘贴英文文章</h2>
     <p class="st">把要读的英文粘贴到下面，点「找出生词」。程序会按你的程度标出生词，并做成单词榜。</p>
-    <textarea id="txt" placeholder="在这里粘贴英文文章…" spellcheck="false"></textarea>
+    <textarea id="txt" placeholder="在这里粘贴英文文章…（也可以点下面的「📷 拍照 / 选图片」，从照片里识别英文）" spellcheck="false"></textarea>
+    <input type="file" id="ocrFile" accept="image/*" hidden>
+    <p class="st" id="ocrSt" role="status" hidden style="margin:8px 0 0"></p>
     <div class="seg" role="group" aria-label="翻译语言" style="margin-top:10px"><button class="b2" data-tl="zh">翻成中文</button><button class="b2" data-tl="ja">翻成日文</button></div>
     <details id="zhBox"><summary id="zhSum" style="cursor:pointer;min-height:44px;display:flex;align-items:center">（可选）自己粘贴中文翻译</summary>
       <p class="st" id="zhHint">不填的话，程序会自动翻译。自己粘贴时，请让中文和英文的段落一一对应（每段一行）。</p>
@@ -146,6 +148,7 @@ textarea{width:100%;min-height:220px;padding:12px;border:1px solid var(--line);b
     </details>
     <div class="btns">
       <button class="b1" id="go">找出生词</button>
+      <button class="b2" id="ocrBtn">📷 拍照 / 选图片</button>
       <button class="b2" id="paste">从剪贴板粘贴</button>
       <button class="b2" id="clear">清空</button>
       <button class="b2" id="demo">试一篇示例</button>
@@ -584,6 +587,32 @@ $("pkNone").onclick=()=>{PK.clear();savePK();renderBook()};
 $("pkView").onclick=()=>{showTbl=!showTbl;savePK();$("pkView").setAttribute("aria-pressed",String(showTbl));if(showTbl)renderTbl();else $("tbl").hidden=true};
 $("xlsx").onclick=exportXlsx;
 $("tbl").addEventListener("click",e=>{if(e.target.closest("#xlsx2"))exportXlsx();if(e.target.closest("#tsv"))copyTsv()});
+/* ---------- 照片识别英文（OCR：在本机识别，照片不上传） ---------- */
+let ocrW=null,ocrBusy=false;
+const ocrMsg=m=>{$("ocrSt").hidden=!m;$("ocrSt").textContent=m||""};
+const ocrLoad=async()=>{if(ocrW)return ocrW;
+  if(!window.Tesseract)await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js");
+  ocrW=await Tesseract.createWorker("eng",1,{logger:m=>{if(m.status==="recognizing text")ocrMsg(`正在识别英文… ${Math.round((m.progress||0)*100)}%`);else ocrMsg("正在准备识别程序…（第一次要下载约 5MB，请稍等）")}});return ocrW};
+const ocrImg=f=>new Promise((ok,no)=>{const u=URL.createObjectURL(f),im=new Image();
+  im.onload=()=>{const s=Math.min(1,2200/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement("canvas");
+    c.width=Math.round(im.naturalWidth*s);c.height=Math.round(im.naturalHeight*s);c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c)};
+  im.onerror=()=>{URL.revokeObjectURL(u);no(new Error("img"))};im.src=u});
+// 行末连字符：拼起来是词典里的词（enor-mous）就去掉连字符，否则保留（floor-to-ceiling）；句子没结束的段落和下一段合并
+const ocrClean=t=>{const ps=String(t).replace(/\r/g,"").replace(/[‘’]/g,"'").replace(/[“”]/g,'"')
+  .replace(/([A-Za-z]+)-[ \t]*\n\s*([a-z]+)/g,(m,a,b)=>DM.has((a+b).toLowerCase())&&!DM.has(a.toLowerCase())?a+b:a+"-"+b)
+  .split(/\n\s*\n/).map(p=>p.replace(/\s*\n\s*/g," ").replace(/[ \t]+/g," ").trim()).filter(p=>/[A-Za-z]{2}/.test(p));
+  const out=[];for(const p of ps){if(out.length&&!/[.!?:"')\]]$/.test(out[out.length-1])&&/^[a-z]/.test(p))out[out.length-1]+=" "+p;else out.push(p)}return out.join("\n\n")};
+const runOcr=async f=>{if(ocrBusy)return;ocrBusy=true;$("ocrBtn").disabled=true;
+  try{if(navigator.onLine===false&&!ocrW)throw new Error("offline");
+    ocrMsg("正在读取照片…");const cv=await ocrImg(f);const w=await ocrLoad();ocrMsg("正在识别英文… 0%");
+    const {data}=await w.recognize(cv);const t=ocrClean(data.text);
+    if(!t){ocrMsg("没有在照片里找到英文。请拍得近一点、清楚一点，再试一次。");return}
+    const box=$("txt");box.value=box.value.trim()?box.value.trim()+"\n\n"+t:t;
+    ocrMsg((data.confidence<60?"识别完成，但照片不太清楚，可能有错字。":"识别完成。")+"请看一下文字有没有错，再点「找出生词」。");box.focus();box.scrollTop=box.scrollHeight}
+  catch(e){ocrMsg(e.message==="offline"?"识别照片需要联网（第一次要下载识别程序）。":e.message==="img"?"这张图片打不开，请换一张。":"识别失败了，请稍后再试。");if(e.message!=="img"&&e.message!=="offline"){try{ocrW&&ocrW.terminate()}catch(x){}ocrW=null}}
+  finally{ocrBusy=false;$("ocrBtn").disabled=false}};
+$("ocrBtn").onclick=()=>$("ocrFile").click();
+$("ocrFile").onchange=e=>{const f=e.target.files[0];e.target.value="";if(f)runOcr(f)};
 $("go").onclick=go;
 $("clear").onclick=()=>{$("txt").value="";$("txt").focus()};
 $("paste").onclick=async()=>{try{$("txt").value=await navigator.clipboard.readText();toast("已粘贴")}catch(e){toast("请长按输入框，选「粘贴」");$("txt").focus()}};
