@@ -139,8 +139,9 @@ textarea{width:100%;min-height:220px;padding:12px;border:1px solid var(--line);b
     <h2>粘贴英文文章</h2>
     <p class="st">把要读的英文粘贴到下面，点「找出生词」。程序会按你的程度标出生词，并做成单词榜。</p>
     <textarea id="txt" placeholder="在这里粘贴英文文章…" spellcheck="false"></textarea>
-    <details id="zhBox" style="margin-top:10px"><summary style="cursor:pointer;min-height:44px;display:flex;align-items:center">（可选）自己粘贴中文翻译</summary>
-      <p class="st">不填的话，程序会自动翻译。自己粘贴时，请让中文和英文的段落一一对应（每段一行）。</p>
+    <div class="seg" role="group" aria-label="翻译语言" style="margin-top:10px"><button class="b2" data-tl="zh">翻成中文</button><button class="b2" data-tl="ja">翻成日文</button></div>
+    <details id="zhBox"><summary id="zhSum" style="cursor:pointer;min-height:44px;display:flex;align-items:center">（可选）自己粘贴中文翻译</summary>
+      <p class="st" id="zhHint">不填的话，程序会自动翻译。自己粘贴时，请让中文和英文的段落一一对应（每段一行）。</p>
       <textarea id="zhTxt" style="min-height:140px" placeholder="在这里粘贴中文翻译…"></textarea>
     </details>
     <div class="btns">
@@ -154,6 +155,7 @@ textarea{width:100%;min-height:220px;padding:12px;border:1px solid var(--line);b
     <div class="btns"><button class="b2" id="edit">← 换一篇 / 修改</button><button class="b1" id="toList">看单词榜</button></div>
     <div class="stat" id="stat"></div>
     <div class="seg" role="group" aria-label="对照方式"><button class="b2" data-lay="lr">左右对照</button><button class="b2" data-lay="tb">上下对照</button><button class="b2" data-lay="en">只看英文</button></div>
+    <div class="seg" role="group" aria-label="翻译语言"><button class="b2" data-tl="zh">翻成中文</button><button class="b2" data-tl="ja">翻成日文</button></div>
     <div class="trbar" id="trbar"></div>
     <div class="legend"><span><i style="background:var(--hl)"></i>生词</span><span><i style="background:var(--hlOn)"></i>在单词本里</span><span>点文章里的任何一个词，会自动发音并显示意思</span></div>
     <div class="paras" id="read"></div>
@@ -251,7 +253,7 @@ const LVNAME={1:"初中",2:"高中",3:"四级",4:"六级",5:"考研",6:"雅思�
 const CFG=window.FIREBASE_CONFIG||null;
 const WHO="readvocab-who";let who=null;
 try{who=CFG?JSON.parse(localStorage.getItem(WHO)||"null"):null}catch(e){}
-const blank=()=>({level:0,rate:1,known:{},forced:{},book:{},arts:[],cur:null,lay:"",auto:true});
+const blank=()=>({level:0,rate:1,known:{},forced:{},book:{},arts:[],cur:null,lay:"",auto:true,tl:"zh"});
 const keyOf=uid=>"readvocab-v1"+(uid?":"+uid:"");
 const readLS=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k)||"null");return v==null?d:v}catch(e){return d}};
 let KEY=keyOf(who&&who.uid);
@@ -336,44 +338,51 @@ const setMs=(w,on)=>{if(S.book[w]){S.book[w].ms=on;save();refresh()}};
 
 /* ---------- 翻译 ---------- */
 const curArt=()=>S.arts.find(a=>a.id===S.cur);
+// 翻译语言：zh＝中文（保存在 art.zh），ja＝日文（保存在 art.ja）
+const TLS={zh:{name:"中文",code:"zh-CN",lang:"zh-CN"},ja:{name:"日文",code:"ja",lang:"ja"}};
+const tk=()=>S.tl==="ja"?"ja":"zh";
+const manualTr=a=>a&&a[tk()+"Src"]==="manual"?(a[tk()]||[]).join("\n"):"";
+const tlLabels=()=>{const n=TLS[tk()].name;$("zhSum").textContent=`（可选）自己粘贴${n}翻译`;$("zhTxt").placeholder=`在这里粘贴${n}翻译…`;$("zhHint").textContent=`不填的话，程序会自动翻译。自己粘贴时，请让${n}和英文的段落一一对应（每段一行）。`};
 const TR={busy:false,n:0,err:""};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const getJSON=async(u,ms=15000)=>{const c=new AbortController();const t=setTimeout(()=>c.abort(),ms);
   try{const r=await fetch(u,{signal:c.signal,referrerPolicy:"no-referrer"});if(!r.ok)throw new Error("HTTP "+r.status);return await r.json()}
   catch(e){throw new Error(e.name==="AbortError"?"超时":(/fetch|load failed|network/i.test(e.message||"")?"连接不上，可能被拦截或暂时限制":(e.message||"网络错误")))}finally{clearTimeout(t)}};
 // 谷歌翻译（免费接口）
-const viaGoogle=async q=>{const j=await getJSON("https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q="+encodeURIComponent(q));
+const viaGoogle=async(q,tl)=>{const j=await getJSON("https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl="+tl+"&dt=t&q="+encodeURIComponent(q));
   const z=(j&&j[0]||[]).map(x=>x&&x[0]||"").join("");if(!z)throw new Error("谷歌没有返回结果");return z};
 // MyMemory（免费翻译服务，每天有字数上限）
-const viaMyMemory=async q=>{const j=await getJSON("https://api.mymemory.translated.net/get?langpair=en|zh-CN&q="+encodeURIComponent(q));
+const viaMyMemory=async(q,tl)=>{const j=await getJSON("https://api.mymemory.translated.net/get?langpair=en|"+tl+"&q="+encodeURIComponent(q));
   const z=j&&j.responseData&&j.responseData.translatedText;
   if(!z||+j.responseStatus!==200||/MYMEMORY WARNING|QUERY LENGTH LIMIT/i.test(z))throw new Error(+j.responseStatus===429?"MyMemory 今天的免费额度用完了":"MyMemory 没有返回结果");return z};
 const ENG={google:{fn:viaGoogle,max:800,name:"谷歌自动翻译"},mymemory:{fn:viaMyMemory,max:450,name:"MyMemory 自动翻译"}};
 const chunks=(t,max)=>{if(t.length<=max)return[t];const out=[];let cur="";
   for(let piece of t.match(/[^.!?;]+[.!?;]*\s*/g)||[t]){while(piece.length>max){const cut=piece.lastIndexOf(" ",max)>max/2?piece.lastIndexOf(" ",max):max;if(cur){out.push(cur);cur=""}out.push(piece.slice(0,cut));piece=piece.slice(cut)}
     if((cur+piece).length>max&&cur){out.push(cur);cur=""}cur+=piece}if(cur)out.push(cur);return out};
-const trPara=async(text,eng)=>{const E=ENG[eng];let z="";for(const c of chunks(text,E.max)){let r;
-    try{r=await E.fn(c)}catch(e){await sleep(1500);r=await E.fn(c)}z+=r;await sleep(200)}return z};
+const trPara=async(text,eng,tl)=>{const E=ENG[eng];let z="";for(const c of chunks(text,E.max)){let r;
+    try{r=await E.fn(c,tl)}catch(e){await sleep(1500);r=await E.fn(c,tl)}z+=r;await sleep(200)}return z};
 const translate=async()=>{const art=curArt();if(!art||!A||TR.busy)return;
-  TR.busy=true;TR.err="";const id=art.id;const zh=(art.zh||[]).slice(0,A.paras.length);TR.n=zh.filter(Boolean).length;renderRead();
+  const k=tk(),tl=TLS[k].code;
+  TR.busy=true;TR.err="";const id=art.id;const zh=(art[k]||[]).slice(0,A.paras.length);TR.n=zh.filter(Boolean).length;renderRead();
   const errs=[];
   for(const eng of ["google","mymemory"]){
     try{for(let i=0;i<A.paras.length;i++){if(zh[i])continue;const[ps,pe]=A.paras[i];
-        zh[i]=await trPara(A.text.slice(ps,pe),eng);TR.n=zh.filter(Boolean).length;
-        if(S.cur!==id)throw new Error("moved");art.zh=zh.slice();art.zhSrc=eng;renderRead()}
+        zh[i]=await trPara(A.text.slice(ps,pe),eng,tl);TR.n=zh.filter(Boolean).length;
+        art[k]=zh.slice();art[k+"Src"]=eng;if(S.cur!==id||tk()!==k)throw new Error("moved");renderRead()}
       errs.length=0;break}
-    catch(e){if(e.message==="moved"){TR.busy=false;return}errs.push(ENG[eng].name.replace("自动翻译","")+"："+e.message);if(zh.some(Boolean)){art.zh=zh.slice();art.zhSrc=art.zhSrc||eng}}
+    catch(e){if(e.message==="moved"){save();TR.busy=false;renderRead();autoTr();return}errs.push(ENG[eng].name.replace("自动翻译","")+"："+e.message);if(zh.some(Boolean)){art[k]=zh.slice();art[k+"Src"]=art[k+"Src"]||eng}}
   }
   if(errs.length)TR.err=(navigator.onLine===false?"没有联网，暂时不能自动翻译。":"自动翻译失败了。")+"（"+errs.join("；")+"）";
   save();TR.busy=false;renderRead()};
-const autoTr=()=>{const art=curArt();if(S.auto!==false&&art&&!(art.zh&&art.zh.filter(Boolean).length))translate()};
+const autoTr=()=>{const art=curArt(),k=tk();if(S.auto!==false&&art&&!(art[k]&&art[k].filter(Boolean).length))translate()};
 
 /* ---------- 渲染 ---------- */
 let tab="read",sortHard=false,filt="todo",quiz=false,selW=null;
 const renderRead=()=>{
+  document.querySelectorAll("[data-tl]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.tl===tk())));tlLabels();
   if(!A){$("editor").hidden=false;$("reader").hidden=true;return}
   $("editor").hidden=true;$("reader").hidden=false;
-  const art=curArt(),zh=(art&&art.zh)||[];const lay=S.lay||(innerWidth>=720?"lr":"tb");
+  const k=tk(),T=TLS[k],art=curArt(),zh=(art&&art[k])||[],src=art&&art[k+"Src"];const lay=S.lay||(innerWidth>=720?"lr":"tb");
   $("read").className="paras lay-"+lay;document.querySelectorAll("[data-lay]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.lay===lay)));
   let ti=0,h="";
   A.paras.forEach(([ps,pe],pi)=>{let e="",p=ps;
@@ -384,12 +393,12 @@ const renderRead=()=>{
       else e+=`<span class="t" data-sayraw="${esc(raw)}">${esc(raw)}</span>`;p=t.e}
     e+=esc(A.text.slice(p,pe));
     const z=zh[pi];const zt=z?esc(z):(TR.busy?"正在翻译…":(lay==="en"?"":"（还没有翻译）"));
-    h+=`<div class="pr"><div class="en" lang="en">${e}</div><div class="zh${z?"":" wait"}" lang="zh-CN">${zt}</div>${sayBtn(A.text.slice(ps,pe).trim())}</div>`});
+    h+=`<div class="pr"><div class="en" lang="en">${e}</div><div class="zh${z?"":" wait"}" lang="${T.lang}">${zt}</div>${sayBtn(A.text.slice(ps,pe).trim())}</div>`});
   $("read").innerHTML=h;
   const done=zh.filter(Boolean).length;
   $("trbar").innerHTML=TR.busy?`正在翻译… ${TR.n}/${A.paras.length} 段`:
     (TR.err?`<span>${esc(TR.err)}</span><button class="pill" id="trRetry">重新翻译</button><button class="pill" id="trManual">自己粘贴翻译</button>`:
-    (done?`<span>中文：${art&&art.zhSrc==="manual"?"自己粘贴的翻译":((ENG[art&&art.zhSrc]||ENG.google).name)}</span><button class="pill" id="trManual">修改翻译</button>${art&&art.zhSrc!=="manual"?`<button class="pill" id="trRetry">重新翻译</button>`:""}`:
+    (done?`<span>${T.name}：${src==="manual"?"自己粘贴的翻译":((ENG[src]||ENG.google).name)}</span><button class="pill" id="trManual">修改翻译</button>${src!=="manual"?`<button class="pill" id="trRetry">重新翻译</button>`:""}`:
     `<button class="pill" id="trRetry">自动翻译</button><button class="pill" id="trManual">自己粘贴翻译</button>`));
   const nw=newWords().length,uniq=A.words.size;
   $("stat").innerHTML=`<span>不同的词 <b>${uniq}</b></span><span>生词 <b>${nw}</b></span><span>生词比例 <b>${uniq?Math.round(nw/uniq*100):0}%</b></span><span>程度：${esc((LEVELS.find(l=>l[0]===S.level)||[,"高中"])[1])}</span>`;
@@ -413,7 +422,7 @@ const renderBook=()=>{
   document.querySelector('[data-f="todo"]').textContent=`还没记住 ${all.length-done}`;
   document.querySelector('[data-f="done"]').textContent=`已记住 ${done}`;
   let ls=all.filter(([,v])=>filt==="all"||(filt==="done"?v.ms:!v.ms)).sort((a,b)=>b[1].added-a[1].added);
-  [...PK].forEach(w=>{if(!S.book[w])PK.delete(w)});pkCount();if(showTbl)renderTbl();
+  const pn=PK.size;[...PK].forEach(w=>{if(!S.book[w])PK.delete(w)});if(PK.size!==pn)savePK();pkCount();if(showTbl)renderTbl();
   $("book").innerHTML=ls.length?ls.map(([w,v])=>`<div class="it${PK.has(w)?" in":""}${v.ms?" ms":""}"><div class="lc"><label class="pick" title="选中后可导出表格"><input type="checkbox" data-pk="${esc(w)}" ${PK.has(w)?"checked":""} aria-label="选中 ${esc(w)}"></label>${sayBtn(w)}</div>
     <div><span class="w" lang="en">${esc(w)}</span>${ipa(w)}${lvTag(w)}
     <div class="mean${quiz?" hide":""}" data-reveal>${esc(mean(w))}</div>${v.sent?`<div class="sent" lang="en">${sentHTML(v.sent,v.raw||w)}</div>`:""}
@@ -423,6 +432,9 @@ const renderBook=()=>{
 };
 /* ---------- 选词导出表格 ---------- */
 const PK=new Set();let showTbl=false;
+const loadPK=()=>{PK.clear();readLS(KEY+":pk",[]).forEach(w=>PK.add(w));showTbl=!!readLS(KEY+":pkv",false);$("pkView").setAttribute("aria-pressed",String(showTbl));if(!showTbl)$("tbl").hidden=true};
+const savePK=()=>{try{localStorage.setItem(KEY+":pk",JSON.stringify([...PK]));localStorage.setItem(KEY+":pkv",JSON.stringify(showTbl))}catch(e){}};
+loadPK();
 const pkCount=()=>{$("pkN").textContent=`已选 ${PK.size} 个`};
 const bookOrder=()=>Object.entries(S.book).sort((a,b)=>b[1].added-a[1].added).map(([w])=>w);
 const cleanMean=w=>String(mean(w)).replace(/\\[rn]|[\r\n]+/g,"；").replace(/；+/g,"；").replace(/^；|；$/g,"");
@@ -523,7 +535,8 @@ const go=()=>{const text=$("txt").value.trim();if(!text){toast("请先粘贴英�
   const title=(text.match(/[A-Za-z][^\n]{0,60}/)||[text.slice(0,40)])[0].split(/\s+/).slice(0,8).join(" ");
   const id=Date.now().toString(36);const old=S.arts.find(a=>a.text===text);const zm=$("zhTxt").value.trim();
   S.arts=S.arts.filter(a=>a.text!==text);const art={id,title,text,at:Date.now()};
-  if(zm){art.zh=zm.split(/\n+/).map(x=>x.trim()).filter(Boolean);art.zhSrc="manual"}else if(old&&old.zh){art.zh=old.zh;art.zhSrc=old.zhSrc}
+  if(old)for(const kk of["zh","ja"])if(old[kk]){art[kk]=old[kk];art[kk+"Src"]=old[kk+"Src"]}
+  if(zm){const k=tk();art[k]=zm.split(/\n+/).map(x=>x.trim()).filter(Boolean);art[k+"Src"]="manual"}
   S.arts.unshift(art);S.arts=S.arts.slice(0,30);S.cur=id;save();
   A=analyze(text);TR.err="";closeSheet();refresh();window.scrollTo(0,0);if(!zm)autoTr()};
 let pendingGo=false;
@@ -537,8 +550,9 @@ document.addEventListener("click",e=>{
   if((x=g(".t[data-sayraw]")))return speak(x.dataset.sayraw,"en");
   if((x=g("[data-lay]"))){S.lay=x.dataset.lay;save();renderRead();return}
   if((x=g("[data-auto]"))){S.auto=x.dataset.auto==="1";save();renderSet();if(S.auto)autoTr();return}
-  if(g("#trRetry")){const a=curArt();if(a&&!TR.err){a.zh=null;a.zhSrc=""}TR.err="";translate();return}
-  if(g("#trManual")){const a=curArt();$("zhTxt").value=a&&a.zh?a.zh.join("\n"):"";$("zhBox").open=true;$("editor").hidden=false;$("reader").hidden=true;closeSheet();$("zhTxt").focus();return}
+  if((x=g("[data-tl]"))){if(S.tl!==x.dataset.tl){S.tl=x.dataset.tl;TR.err="";save();$("zhTxt").value=manualTr(curArt());renderRead();autoTr()}return}
+  if(g("#trRetry")){const a=curArt(),k=tk();if(a&&!TR.err){a[k]=null;a[k+"Src"]=""}TR.err="";translate();return}
+  if(g("#trManual")){const a=curArt(),k=tk();$("zhTxt").value=a&&a[k]?a[k].join("\n"):"";$("zhBox").open=true;$("editor").hidden=false;$("reader").hidden=true;closeSheet();$("zhTxt").focus();return}
   if((x=g("#shx")))return closeSheet();
   if((x=g("[data-add2]")))return addBook(x.dataset.add2,!S.book[x.dataset.add2]);
   if((x=g("[data-known]")))return setKnown(x.dataset.known);
@@ -549,7 +563,7 @@ document.addEventListener("click",e=>{
   if((x=g("[data-reveal].hide")))return x.classList.remove("hide");
   if((x=g("[data-f]"))){filt=x.dataset.f;renderBook();return}
   if((x=g("[data-rate]"))){S.rate=+x.dataset.rate;save();renderSet();return}
-  if((x=g("[data-open]"))){const a=S.arts.find(a=>a.id===x.dataset.open);if(a){S.cur=a.id;save();$("txt").value=a.text;$("zhTxt").value=a.zhSrc==="manual"?(a.zh||[]).join("\n"):"";A=analyze(a.text);TR.err="";closeSheet();refresh();showTab("read");autoTr()}return}
+  if((x=g("[data-open]"))){const a=S.arts.find(a=>a.id===x.dataset.open);if(a){S.cur=a.id;save();$("txt").value=a.text;$("zhTxt").value=manualTr(a);A=analyze(a.text);TR.err="";closeSheet();refresh();showTab("read");autoTr()}return}
   if((x=g("[data-delart]"))){S.arts=S.arts.filter(a=>a.id!==x.dataset.delart);if(S.cur===x.dataset.delart){S.cur=null;A=null}save();refresh();return}
   if(g("#rShow")){RQ.show=true;drawRev();return}
   if(g("#rOk")){setMs(RQ.ws[RQ.i],true);RQ.ok++;RQ.i++;RQ.show=false;drawRev();return}
@@ -560,14 +574,14 @@ document.addEventListener("click",e=>{
 });
 document.addEventListener("change",e=>{const c=e.target;
   if(c.dataset&&c.dataset.add)return addBook(c.dataset.add,c.checked);
-  if(c.dataset&&c.dataset.pk){c.checked?PK.add(c.dataset.pk):PK.delete(c.dataset.pk);c.closest(".it").classList.toggle("in",c.checked);pkCount();if(showTbl)renderTbl();return}
+  if(c.dataset&&c.dataset.pk){c.checked?PK.add(c.dataset.pk):PK.delete(c.dataset.pk);c.closest(".it").classList.toggle("in",c.checked);savePK();pkCount();if(showTbl)renderTbl();return}
   if(c.name==="lv"){S.level=+c.value;save();if(A)A=analyze(A.text);refresh();toast("程度已设置");if(pendingGo){pendingGo=false;showTab("read");go()}}
   if(c.id==="impFile"&&c.files[0]){c.files[0].text().then(importData).catch(()=>toast("读取文件失败"));c.value=""}
 });
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeSheet();if((e.key==="Enter"||e.key===" ")&&e.target.matches(".t[data-w]")){e.preventDefault();speak(e.target.dataset.raw,"en");openSheet(e.target.dataset.w)}});
-$("pkAll").onclick=()=>{document.querySelectorAll("#book [data-pk]").forEach(c=>PK.add(c.dataset.pk));renderBook()};
-$("pkNone").onclick=()=>{PK.clear();renderBook()};
-$("pkView").onclick=()=>{showTbl=!showTbl;$("pkView").setAttribute("aria-pressed",String(showTbl));if(showTbl)renderTbl();else $("tbl").hidden=true};
+$("pkAll").onclick=()=>{document.querySelectorAll("#book [data-pk]").forEach(c=>PK.add(c.dataset.pk));savePK();renderBook()};
+$("pkNone").onclick=()=>{PK.clear();savePK();renderBook()};
+$("pkView").onclick=()=>{showTbl=!showTbl;savePK();$("pkView").setAttribute("aria-pressed",String(showTbl));if(showTbl)renderTbl();else $("tbl").hidden=true};
 $("xlsx").onclick=exportXlsx;
 $("tbl").addEventListener("click",e=>{if(e.target.closest("#xlsx2"))exportXlsx();if(e.target.closest("#tsv"))copyTsv()});
 $("go").onclick=go;
@@ -591,7 +605,7 @@ $("expCopy").onclick=async()=>{try{await navigator.clipboard.writeText(dump());t
 const mergeData=d=>{
   S.level=S.level||d.level||0;Object.assign(S.known,d.known||{});Object.assign(S.forced,d.forced||{});
   for(const[w,v]of Object.entries(d.book||{}))if(DM.has(w)&&(!S.book[w]||(v.added||0)>(S.book[w].added||0)||v.ms)){const L=S.book[w];S.book[w]=Object.assign({},L,v,{ms:!!((L&&L.ms)||v.ms),added:Math.min((L&&L.added)||v.added||Date.now(),v.added||Date.now())})}
-  (d.arts||[]).forEach(a=>{if(!a||!a.text)return;const m=S.arts.find(x=>x.text===a.text);if(!m)S.arts.push(a);else if(!(m.zh&&m.zh.some(Boolean))&&a.zh){m.zh=a.zh;m.zhSrc=a.zhSrc}});S.arts.sort((a,b)=>b.at-a.at);S.arts=S.arts.slice(0,30);
+  (d.arts||[]).forEach(a=>{if(!a||!a.text)return;const m=S.arts.find(x=>x.text===a.text);if(!m)S.arts.push(a);else for(const kk of["zh","ja"])if(!(m[kk]&&m[kk].some(Boolean))&&a[kk]){m[kk]=a[kk];m[kk+"Src"]=a[kk+"Src"]}});S.arts.sort((a,b)=>b.at-a.at);S.arts=S.arts.slice(0,30);
   save();refresh()};
 const importData=txt=>{try{const o=JSON.parse(txt);const d=o.data||o;if(!d||typeof d!=="object"||!d.book)throw 0;mergeData(d);toast("导入成功，已和现有数据合并")}catch(e){toast("导入失败：这不是有效的备份")}};
 $("impBtn").onclick=()=>{const t=$("impTxt").value.trim();if(t)importData(t);else toast("请先粘贴备份文字")};
@@ -601,7 +615,7 @@ let fb=null,auth=null,fdb=null,unsubs=[],syncSt="";
 const FBV="10.14.1";
 const loadScript=src=>new Promise((ok,no)=>{const sc=document.createElement("script");sc.src=src;sc.onload=ok;sc.onerror=()=>no(new Error("load"));document.head.appendChild(sc)});
 const COLS=["settings","book","known","forced","arts"];
-const localMap=col=>col==="book"?S.book:col==="known"?S.known:col==="forced"?S.forced:col==="arts"?Object.fromEntries(S.arts.map(a=>[a.id,a])):{s:{level:S.level,rate:S.rate,lay:S.lay,auto:S.auto}};
+const localMap=col=>col==="book"?S.book:col==="known"?S.known:col==="forced"?S.forced:col==="arts"?Object.fromEntries(S.arts.map(a=>[a.id,a])):{s:{level:S.level,rate:S.rate,lay:S.lay,auto:S.auto,tl:S.tl||"zh"}};
 const toDoc=(col,v)=>JSON.parse(JSON.stringify(col==="known"||col==="forced"?{v}:v));
 const stable=o=>{if(Array.isArray(o))return"["+o.map(stable).join(",")+"]";if(o&&typeof o==="object")return"{"+Object.keys(o).filter(k=>k!=="up"&&k!=="del"&&o[k]!==undefined).sort().map(k=>JSON.stringify(k)+":"+stable(o[k])).join(",")+"}";return JSON.stringify(o===undefined?null:o)};
 const refOf=(col,k)=>col==="settings"?fdb.doc("users/"+who.uid):fdb.collection("users/"+who.uid+"/"+col).doc(k);
@@ -624,7 +638,7 @@ const applyRemote=(col,k,data)=>{
     else if(col==="arts"){S.arts=S.arts.filter(a=>a.id!==k);if(S.cur===k){S.cur=null;A=null}}}
   else{m[k]=rs;const v=Object.assign({},data);delete v.up;delete v.del;
     if(col==="book")S.book[k]=v;else if(col==="known")S.known[k]=v.v;else if(col==="forced")S.forced[k]=v.v;
-    else if(col==="settings"){for(const f of["level","rate","lay","auto"])if(f in v)S[f]=v[f]}
+    else if(col==="settings"){for(const f of["level","rate","lay","auto","tl"])if(f in v)S[f]=v[f]}
     else if(col==="arts"){const i=S.arts.findIndex(a=>a.id===k);if(i<0)S.arts.push(v);else S.arts[i]=v;S.arts.sort((a,b)=>b.at-a.at);
       if(S.cur===k&&(!A||A.text!==v.text))A=analyze(v.text)}}
   return true};
@@ -639,8 +653,8 @@ const listen=()=>{unsubs.forEach(u=>u());unsubs=[];setSync("loading");const firs
       if(!snap.metadata.fromCache)first.add(col);done()},syncErr))}};
 const switchUser=u=>{const nw=u?{uid:u.uid,email:u.email||""}:null;
   if((nw&&nw.uid)!==(who&&who.uid)){who=nw;try{localStorage.setItem(WHO,JSON.stringify(who))}catch(e){}
-    KEY=keyOf(who&&who.uid);S=Object.assign(blank(),readLS(KEY,{}));mirror=readLS(KEY+":m",{});syncSt="";
-    const a=S.arts.find(a=>a.id===S.cur);A=a?analyze(a.text):null;$("txt").value=a?a.text:"";$("zhTxt").value=a&&a.zhSrc==="manual"?(a.zh||[]).join("\n"):"";selW=null;closeSheet();refresh()}
+    KEY=keyOf(who&&who.uid);S=Object.assign(blank(),readLS(KEY,{}));mirror=readLS(KEY+":m",{});syncSt="";loadPK();
+    const a=S.arts.find(a=>a.id===S.cur);A=a?analyze(a.text):null;$("txt").value=a?a.text:"";$("zhTxt").value=manualTr(a);selW=null;closeSheet();refresh()}
   else if(nw){who=nw;try{localStorage.setItem(WHO,JSON.stringify(who))}catch(e){}}
   unsubs.forEach(x=>x());unsubs=[];if(who&&fdb)listen();renderAcct()};
 const AERR={"auth/invalid-email":"邮箱格式不对","auth/missing-password":"请输入密码","auth/weak-password":"密码太短，至少要 6 位","auth/email-already-in-use":"这个邮箱已经注册过了，请直接登录",
@@ -684,7 +698,7 @@ const initSync=async()=>{if(!CFG||fb||initing)return;initing=true;renderAcct();
 
 /* ---------- 启动 ---------- */
 if(!DM.size){document.querySelector("main").innerHTML='<div class="empty">词典没有加载成功，请刷新页面。</div>'}
-else{const a=S.arts.find(a=>a.id===S.cur);if(a){$("txt").value=a.text;if(a.zhSrc==="manual")$("zhTxt").value=(a.zh||[]).join("\n");A=analyze(a.text)}refresh();autoTr();if(!S.level)toast("第一次使用：请在「设置」里选一下你的英语程度")}
+else{const a=S.arts.find(a=>a.id===S.cur);if(a){$("txt").value=a.text;$("zhTxt").value=manualTr(a);A=analyze(a.text)}refresh();autoTr();if(!S.level)toast("第一次使用：请在「设置」里选一下你的英语程度")}
 renderAcct();initSync();
 let rzT;addEventListener("resize",()=>{if(!S.lay&&A){clearTimeout(rzT);rzT=setTimeout(renderRead,200)}});
 if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{});
