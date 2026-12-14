@@ -68,7 +68,10 @@ textarea{width:100%;min-height:220px;padding:12px;border:1px solid var(--line);b
 .ipa{color:var(--sub);font-size:14px;margin-left:6px;font-family:"Lucida Sans Unicode","Segoe UI","Noto Sans",sans-serif}
 .lv{display:inline-block;font-size:12px;padding:0 6px;border-radius:6px;background:var(--line);color:var(--sub);margin-left:6px;vertical-align:2px}
 .mean{font-size:15px}
-.mean.hide{color:transparent;background:var(--line);border-radius:6px;cursor:pointer;user-select:none}
+.mean.hide,.zhs.hide{color:transparent;background:var(--line);border-radius:6px;cursor:pointer;user-select:none}
+.wl{display:grid;gap:10px;padding:14px;border:2px solid var(--acc);border-radius:14px;margin-bottom:12px;background:var(--card)}
+.wl h3{margin:0;font-size:18px}
+.wl p{margin:0}
 .sent{font-size:14px;color:var(--sub);margin-top:4px}
 .sent b{color:var(--ink)}
 .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
@@ -201,7 +204,10 @@ textarea{width:100%;min-height:220px;padding:12px;border:1px solid var(--line);b
     <button class="b2" data-f="all" aria-pressed="false">全部</button>
     <button class="b2" id="quiz" aria-pressed="false">遮住中文</button>
     <button class="b1" id="review">开始复习</button>
+    <button class="b2" id="wlBtn" aria-pressed="false">添加现成词表</button>
+    <button class="b2" id="fList" aria-pressed="false" hidden>只看必备词</button>
   </div>
+  <div id="wlBox" hidden></div>
   <div class="seg" id="pickBar">
     <button class="b2" id="pkAll">全选</button>
     <button class="b2" id="pkNone">全不选</button>
@@ -343,9 +349,81 @@ const speak=(text,lang,btn)=>{if(!syn){toast("这个浏览器不支持朗读");r
   if(btn){u.onstart=()=>btn.classList.add("playing");u.onend=u.onerror=()=>btn.classList.remove("playing")}syn.speak(u)}catch(e){toast("朗读失败")}};
 const ico='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>';
 const sayBtn=(t,l="en")=>`<button class="say" data-say="${esc(t)}" data-l="${l}" aria-label="朗读 ${esc(t)}">${ico}</button>`;
-const ipa=w=>{const r=DM.get(w);return r&&r[1]?`<span class="ipa">/${esc(r[1])}/</span>`:""};
-const lvTag=w=>{const r=DM.get(w);return r&&r[3]?`<span class="lv">${LVNAME[r[3]]}</span>`:""};
-const mean=w=>{const r=DM.get(w);return r?r[2]:""};
+// 现成词表里的词自带美式音标和中文（S.book[w].ipa / .zh），优先用词表的
+const ipa=w=>{const b=S.book[w];if(b&&b.ipa)return `<span class="ipa">${esc(b.ipa)}</span>`;const r=DM.get(w);return r&&r[1]?`<span class="ipa">/${esc(r[1])}/</span>`:""};
+const lvTag=w=>{const b=S.book[w];if(b&&b.list)return `<span class="lv">${esc((WL[b.list]||{}).tag||"词表")}</span>`;const r=DM.get(w);return r&&r[3]?`<span class="lv">${LVNAME[r[3]]}</span>`:""};
+const mean=w=>{const b=S.book[w];if(b&&b.zh)return b.zh;const r=DM.get(w);return r?r[2]:""};
+
+/* ---------- 现成词表 ---------- */
+// 每个词：[单词, 美式音标, 中文, 例句, 例句中文]
+const WL={ghai1:{title:"GitHub & AI 必备词 · 第1批",tag:"必备词",desc:"读英文说明书、GitHub 和 AI 工具最常见的 50 个词，例句是说明书里的常见写法。每天记 5 个就好。",words:[
+["install","/ɪnˈstɔːl/","v. 安装","Run the following command to install it.","运行下面的命令来安装它。"],
+["run","/rʌn/","v. 运行","Run the app with this command.","用这条命令运行应用。"],
+["use","/juːz/","v. 使用","You can use this tool for free.","你可以免费使用这个工具。"],
+["file","/faɪl/","n. 文件","Save the file and restart the app.","保存文件，然后重启应用。"],
+["command","/kəˈmænd/","n. 命令","Type this command in your terminal.","在终端里输入这条命令。"],
+["version","/ˈvɝːʒən/","n. 版本","This version fixes several bugs.","这个版本修复了几个错误。"],
+["require","/rɪˈkwaɪr/","v. 需要","This project requires Node.js 18 or later.","本项目需要 Node.js 18 或更高版本。"],
+["download","/ˈdaʊnloʊd/","v. 下载；n. 下载","Download the installer for Windows.","下载 Windows 版安装程序。"],
+["update","/ʌpˈdeɪt/","v. 更新；n. 更新","Update to the latest version.","更新到最新版本。"],
+["set up","/ˌset ˈʌp/","phr. 设置；搭建","Follow these steps to set up the project.","按照以下步骤搭建项目。"],
+["step","/step/","n. 步骤","Step 1: Create an account.","第1步：创建账户。"],
+["example","/ɪɡˈzæmpəl/","n. 例子","See the example below.","请看下面的例子。"],
+["default","/dɪˈfɔːlt/","n. 默认；adj. 默认的","The default language is English.","默认语言是英语。"],
+["option","/ˈɑːpʃən/","n. 选项","Add the --help option to see all commands.","加上 --help 选项可以查看所有命令。"],
+["error","/ˈerər/","n. 错误","If you see this error, restart your computer.","如果看到这个错误，请重启电脑。"],
+["support","/səˈpɔːrt/","v. 支持","It supports Windows, macOS and Linux.","它支持 Windows、macOS 和 Linux。"],
+["enable","/ɪˈneɪbəl/","v. 启用；打开","Enable dark mode in Settings.","在设置里打开深色模式。"],
+["disable","/dɪsˈeɪbəl/","v. 停用；关闭","You can disable this feature at any time.","你可以随时关闭这个功能。"],
+["create","/kriˈeɪt/","v. 创建；新建","Create a new folder for your project.","为你的项目新建一个文件夹。"],
+["delete","/dɪˈliːt/","v. 删除","Deleted files cannot be recovered.","删除的文件无法恢复。"],
+["configure","/kənˈfɪɡjər/","v. 配置","Configure your settings in config.json.","在 config.json 里配置你的设置。"],
+["note","/noʊt/","n. 注意；备注","Note: This only works on Windows 11.","注意：这只适用于 Windows 11。"],
+["warning","/ˈwɔːrnɪŋ/","n. 警告","Warning: This will delete all your data.","警告：这会删除你的所有数据。"],
+["optional","/ˈɑːpʃənəl/","adj. 可选的（可以不做）","This step is optional.","这一步可以不做。"],
+["below","/bɪˈloʊ/","adv. 在下面","Copy the code below.","复制下面的代码。"],
+["available","/əˈveɪləbəl/","adj. 可用的；有提供的","This feature is available on paid plans.","这个功能在付费方案中可用。"],
+["documentation","/ˌdɑːkjəmenˈteɪʃən/","n. 说明文档（简称 docs）","See the documentation for details.","详情请看说明文档。"],
+["feature","/ˈfiːtʃər/","n. 功能","This feature is still in beta.","这个功能还在测试阶段。"],
+["deprecated","/ˈdeprəkeɪtɪd/","adj. 已弃用的（以后不再支持）","This option is deprecated. Use the new one instead.","这个选项已弃用，请改用新的。"],
+["repository","/rɪˈpɑːzətɔːri/","n. 仓库（简称 repo，存放一个项目的地方）","This repository contains the source code.","这个仓库存放着源代码。"],
+["clone","/kloʊn/","v. 克隆（把项目复制到自己电脑）","Clone the repository to your computer.","把仓库克隆到你的电脑上。"],
+["branch","/bræntʃ/","n. 分支","Create a new branch for your changes.","为你的修改新建一个分支。"],
+["fork","/fɔːrk/","v. 复刻（把项目复制到自己账号）","Fork this project to make your own copy.","复刻这个项目，做一份你自己的副本。"],
+["commit","/kəˈmɪt/","v. 提交（保存一次修改记录）","Commit your changes with a short message.","提交你的修改，并写一句简短说明。"],
+["push","/pʊʃ/","v. 推送（上传到 GitHub）","Push your changes to GitHub.","把修改推送到 GitHub。"],
+["pull request","/ˈpʊl rɪˌkwest/","n. 合并请求（简称 PR）","Open a pull request to suggest your changes.","发起合并请求，提交你的修改建议。"],
+["issue","/ˈɪʃuː/","n. 问题；事项","If you find a bug, please open an issue.","如果发现程序错误，请提一个 issue。"],
+["merge","/mɝːdʒ/","v. 合并","Your changes were merged into the main branch.","你的修改已合并到主分支。"],
+["release","/rɪˈliːs/","n. 发布的版本；v. 发布","Download the latest release.","下载最新发布的版本。"],
+["license","/ˈlaɪsəns/","n. 许可证（规定别人能怎么用）","This project is licensed under the MIT License.","本项目采用 MIT 许可证。"],
+["contribute","/kənˈtrɪbjuːt/","v. 贡献","Anyone can contribute to this project.","任何人都可以为这个项目做贡献。"],
+["bug","/bʌɡ/","n. 程序错误；漏洞","Fixed a bug in the login page.","修复了登录页面的一个错误。"],
+["fix","/fɪks/","v. 修复","This update fixes the crash on startup.","这次更新修复了启动时崩溃的问题。"],
+["API key","/ˌeɪ piː ˈaɪ kiː/","n. API 密钥（像密码一样要保密）","Never share your API key with anyone.","绝不要把你的 API 密钥告诉别人。"],
+["model","/ˈmɑːdəl/","n. 模型","Choose a model from the list.","从列表中选择一个模型。"],
+["prompt","/prɑːmpt/","n. 提示词（你给 AI 的指令）","Write a clear and short prompt.","写一个清楚、简短的提示词。"],
+["token","/ˈtoʊkən/","n. token（AI 计算文字量和费用的单位）","The price depends on the number of tokens.","价格取决于 token 的数量。"],
+["generate","/ˈdʒenəreɪt/","v. 生成","Generate images from text.","根据文字生成图片。"],
+["output","/ˈaʊtpʊt/","n. 输出（结果）","The output is saved as a PNG file.","输出结果保存为 PNG 文件。"],
+["limit","/ˈlɪmɪt/","n. 限制；上限","Free users have a daily limit.","免费用户每天有使用上限。"]
+]}};
+// 例句里要加粗的那个词（require → requires，delete → Deleted）
+const rawIn=(ex,w)=>{const m=ex.match(new RegExp("\\b"+w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"[a-z]*","i"));return m?m[0]:w};
+const wlCount=id=>Object.values(S.book).filter(v=>v.list===id).length;
+const addList=id=>{const L=WL[id],now=Date.now();let n=0;
+  // 第1个词的 added 最大，单词本按新到旧排列时正好从第1个开始
+  L.words.forEach(([w,ip,zh,ex,exz],i)=>{const b=S.book[w];
+    if(b){if(!b.list){b.list=id;n++}return}
+    S.book[w]={added:now-i,ms:false,sent:ex,raw:rawIn(ex,w),sentZh:exz,src:L.title,list:id,ipa:ip,zh};n++});
+  save();refresh();toast(n?`已加入 ${n} 个词`:"这些词已经都在单词本里了")};
+const delList=id=>{for(const[w,v]of Object.entries(S.book))if(v.list===id){if(v.zh)delete S.book[w];else delete v.list}onlyList=false;save();refresh();toast("已从单词本移除这份词表")};
+let onlyList=false;
+const renderWL=()=>{$("wlBox").innerHTML=Object.entries(WL).map(([id,L])=>{const n=wlCount(id),N=L.words.length;
+  return `<div class="wl"><h3>${esc(L.title)}</h3><p class="st">${esc(L.desc)}</p>
+  <p class="st">共 ${N} 个词${n?`，已在单词本里 ${n} 个`:""}</p>
+  <div class="acts">${n<N?`<button class="pill" data-wladd="${id}" style="background:var(--acc);border-color:var(--acc);color:#fff">把 ${N-n} 个词加入单词本</button>`:`<span class="st" style="margin:0">✓ 已全部加入</span>`}
+  ${n?`<button class="pill" data-wldel="${id}">从单词本移除这份词表</button>`:""}</div></div>`}).join("")};
 
 /* ---------- 单词本操作 ---------- */
 const addBook=(w,on)=>{if(on){if(!S.book[w]){const x=A&&A.words.get(w);const st=x?sentOf(x.si,x.raw):{t:"",raw:w};
@@ -439,14 +517,16 @@ const renderBook=()=>{
   document.querySelectorAll("[data-f]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.f===filt)));
   document.querySelector('[data-f="todo"]').textContent=`还没记住 ${all.length-done}`;
   document.querySelector('[data-f="done"]').textContent=`已记住 ${done}`;
-  let ls=all.filter(([,v])=>filt==="all"||(filt==="done"?v.ms:!v.ms)).sort((a,b)=>b[1].added-a[1].added);
+  const hasL=all.some(([,v])=>v.list);if(!hasL)onlyList=false;$("fList").hidden=!hasL;$("fList").setAttribute("aria-pressed",String(onlyList));
+  if(!$("wlBox").hidden)renderWL();
+  let ls=all.filter(([,v])=>(filt==="all"||(filt==="done"?v.ms:!v.ms))&&(!onlyList||v.list)).sort((a,b)=>b[1].added-a[1].added);
   const pn=PK.size;[...PK].forEach(w=>{if(!S.book[w])PK.delete(w)});if(PK.size!==pn)savePK();pkCount();if(showTbl)renderTbl();
   $("book").innerHTML=ls.length?ls.map(([w,v])=>`<div class="it${PK.has(w)?" in":""}${v.ms?" ms":""}"><div class="lc"><label class="pick" title="选中后可导出表格"><input type="checkbox" data-pk="${esc(w)}" ${PK.has(w)?"checked":""} aria-label="选中 ${esc(w)}"></label>${sayBtn(w)}</div>
     <div><span class="w" lang="en">${esc(w)}</span>${ipa(w)}${lvTag(w)}
-    <div class="mean${quiz?" hide":""}" data-reveal>${esc(mean(w))}</div>${v.sent?`<div class="sent" lang="en">${sentHTML(v.sent,v.raw||w)}</div>`:""}
+    <div class="mean${quiz?" hide":""}" data-reveal>${esc(mean(w))}</div>${v.sent?`<div class="sent" lang="en">${sentHTML(v.sent,v.raw||w)}</div>`:""}${v.sentZh?`<div class="sent zhs${quiz?" hide":""}" data-reveal>${esc(v.sentZh)}</div>`:""}
     <div class="acts"><button class="pill" data-ms="${esc(w)}" aria-pressed="${!!v.ms}">${v.ms?"✓ 已记住":"标为已记住"}</button><button class="pill" data-del="${esc(w)}">从单词本删除</button></div></div>
-    <button class="say" data-say="${esc(mean(w).replace(/[a-z]+\.\s*/g,""))}" data-l="zh" aria-label="读中文">${ico}</button></div>`).join("")
-    :`<div class="empty">${all.length?"这里没有单词。":"单词本还是空的。在单词榜里勾选单词，或者在文章里点一个词再点「加入单词本」。"}</div>`;
+    <button class="say" data-say="${esc(mean(w).replace(/[a-z]+\.\s*|\//g,""))}" data-l="zh" aria-label="读中文">${ico}</button></div>`).join("")
+    :`<div class="empty">${all.length?"这里没有单词。":"单词本还是空的。在单词榜里勾选单词，或者在文章里点一个词再点「加入单词本」。也可以点上面的「添加现成词表」。"}</div>`;
 };
 /* ---------- 选词导出表格 ---------- */
 const PK=new Set();let showTbl=false;
@@ -457,7 +537,7 @@ const pkCount=()=>{$("pkN").textContent=`已选 ${PK.size} 个`};
 const bookOrder=()=>Object.entries(S.book).sort((a,b)=>b[1].added-a[1].added).map(([w])=>w);
 const cleanMean=w=>String(mean(w)).replace(/\\[rn]|[\r\n]+/g,"；").replace(/；+/g,"；").replace(/^；|；$/g,"");
 const pronUrl=w=>`https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(w)}&type=2`;
-const pkRows=()=>bookOrder().filter(w=>PK.has(w)).map(w=>{const r=DM.get(w)||[];return{w,ipa:r[1]?`/${r[1]}/`:"",mean:cleanMean(w),sent:(S.book[w]||{}).sent||""}});
+const pkRows=()=>bookOrder().filter(w=>PK.has(w)).map(w=>{const r=DM.get(w)||[],b=S.book[w]||{};return{w,ipa:b.ipa||(r[1]?`/${r[1]}/`:""),mean:cleanMean(w),sent:(S.book[w]||{}).sent||""}});
 const renderTbl=()=>{const rs=pkRows();$("tbl").hidden=false;
   $("tbl").innerHTML=rs.length?`<table><thead><tr><th>单词</th><th>发音</th><th>音标</th><th>注释</th><th>例句</th></tr></thead><tbody>${rs.map(x=>`<tr><td class="tw" lang="en">${esc(x.w)}</td><td>${sayBtn(x.w)}</td><td class="ipa">${esc(x.ipa)}</td><td>${esc(x.mean)}</td><td lang="en">${esc(x.sent)}</td></tr>`).join("")}</tbody></table>
   <div class="tb"><button class="b1" id="xlsx2">导出 Excel</button><button class="b2" id="tsv">复制表格</button></div>`
@@ -542,7 +622,7 @@ const drawRev=()=>{
   el.innerHTML=`<p class="st" style="text-align:center">第 ${RQ.i+1} / ${RQ.ws.length} 个 · 先想一想意思，再点「看答案」</p>
   <div class="cardq"><div class="w" lang="en">${esc(w)}</div><div>${ipa(w)}</div><div style="display:flex;justify-content:center;margin:10px 0">${sayBtn(w)}</div>
   ${v.sent?`<div class="sent" lang="en">${sentHTML(v.sent,v.raw||w)}</div>`:""}
-  <div class="mean">${RQ.show?esc(mean(w)):""}</div>
+  <div class="mean">${RQ.show?esc(mean(w)):""}</div>${RQ.show&&v.sentZh?`<div class="sent">${esc(v.sentZh)}</div>`:""}
   <div class="btns">${RQ.show?`<button class="b1" id="rOk">记住了</button><button class="b2" id="rNo">还要再记</button>`:`<button class="b1" id="rShow">看答案</button>`}<button class="b2" id="endRev">结束</button></div></div>`;
   if(!RQ.show)speak(w,"en");
 };
@@ -691,6 +771,11 @@ $("sortHard").onclick=()=>{sortHard=true;$("sortHard").setAttribute("aria-presse
 $("addAll").onclick=()=>{const ws=newWords();ws.forEach(x=>{if(!S.book[x.w]){const st=sentOf(x.si,x.raw);S.book[x.w]={added:Date.now(),ms:false,sent:st.t,raw:st.raw,src:""}}});save();refresh();toast(`已加入 ${ws.length} 个词`)};
 $("quiz").onclick=()=>{quiz=!quiz;$("quiz").setAttribute("aria-pressed",String(quiz));renderBook()};
 $("review").onclick=startReview;
+$("wlBtn").onclick=()=>{const b=$("wlBox"),on=b.hidden;b.hidden=!on;$("wlBtn").setAttribute("aria-pressed",String(on));if(on)renderWL()};
+$("fList").onclick=()=>{onlyList=!onlyList;renderBook()};
+$("wlBox").addEventListener("click",e=>{const a=e.target.closest("[data-wladd]"),d=e.target.closest("[data-wldel]");
+  if(a){addList(a.dataset.wladd);onlyList=true;$("wlBox").hidden=true;$("wlBtn").setAttribute("aria-pressed","false");renderBook();window.scrollTo(0,0)}
+  if(d&&confirm("移除后，这份词表里的词和它们的「已记住」记录都会从单词本删除。确定吗？"))delList(d.dataset.wldel)});
 
 /* ---------- 备份 ---------- */
 const dump=()=>JSON.stringify({app:"读文记词",v:1,at:new Date().toISOString(),data:S});
@@ -699,7 +784,7 @@ $("exp").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjec
 $("expCopy").onclick=async()=>{try{await navigator.clipboard.writeText(dump());toast("备份文字已复制，可以发到另一台设备")}catch(e){$("impTxt").value=dump();$("impTxt").select();toast("请手动复制下面框里的文字")}};
 const mergeData=d=>{
   S.level=S.level||d.level||0;Object.assign(S.known,d.known||{});Object.assign(S.forced,d.forced||{});
-  for(const[w,v]of Object.entries(d.book||{}))if(DM.has(w)&&(!S.book[w]||(v.added||0)>(S.book[w].added||0)||v.ms)){const L=S.book[w];S.book[w]=Object.assign({},L,v,{ms:!!((L&&L.ms)||v.ms),added:Math.min((L&&L.added)||v.added||Date.now(),v.added||Date.now())})}
+  for(const[w,v]of Object.entries(d.book||{}))if((DM.has(w)||(v&&v.zh))&&(!S.book[w]||(v.added||0)>(S.book[w].added||0)||v.ms)){const L=S.book[w];S.book[w]=Object.assign({},L,v,{ms:!!((L&&L.ms)||v.ms),added:Math.min((L&&L.added)||v.added||Date.now(),v.added||Date.now())})}
   (d.arts||[]).forEach(a=>{if(!a||!a.text)return;const m=S.arts.find(x=>x.text===a.text);if(!m)S.arts.push(a);else for(const kk of["zh","ja"])if(!(m[kk]&&m[kk].some(Boolean))&&a[kk]){m[kk]=a[kk];m[kk+"Src"]=a[kk+"Src"]}});S.arts.sort((a,b)=>b.at-a.at);S.arts=S.arts.slice(0,30);
   save();refresh()};
 const importData=txt=>{try{const o=JSON.parse(txt);const d=o.data||o;if(!d||typeof d!=="object"||!d.book)throw 0;mergeData(d);toast("导入成功，已和现有数据合并")}catch(e){toast("导入失败：这不是有效的备份")}};
