@@ -88,7 +88,10 @@ textarea{width:100%;min-height:220px;padding:12px;border:1px solid var(--line);b
 .seg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
 #pkN{margin:0;align-self:center;padding:0 4px}
 #tab-book:has(#rev:not([hidden])) :is(#pickBar,#tbl){display:none}
-.lc{display:flex;flex-direction:column;align-items:center;gap:4px}
+.lc,.rc{display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:10px;align-self:stretch}
+.goArt{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;font-size:12px;line-height:1.1;padding:0}
+.t.flash{animation:fl 1.6s ease 2}
+@keyframes fl{0%,100%{background:transparent}50%{background:var(--acc);color:#fff}}
 #tbl{overflow-x:auto;margin-bottom:12px;border:1px solid var(--line);border-radius:12px}
 #tbl table{border-collapse:collapse;width:100%;min-width:640px;font-size:14px}
 #tbl th,#tbl td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
@@ -337,7 +340,12 @@ const analyze=text=>{
   return{text,toks,sents,words,total,paras};
 };
 const sentOf=(si,raw)=>{const[s,e]=A.sents[si]||[0,0];let t=A.text.slice(s,e).trim();if(t.length>220)t=t.slice(0,217)+"…";return{t,raw}};
-const sentHTML=(t,raw)=>{const i=t.toLowerCase().indexOf(String(raw).toLowerCase());return i<0?esc(t):esc(t.slice(0,i))+"<b>"+esc(t.slice(i,i+raw.length))+"</b>"+esc(t.slice(i+raw.length))};
+// 例句里的每个单词都能点：点了会读出来，并弹出这个词的解释
+const tapWords=s=>{let o="",p=0;const re=/[A-Za-z]+(?:['’][A-Za-z]+)*/g;let m;
+  while((m=re.exec(s))){o+=esc(s.slice(p,m.index));const w=lemma(m[0]);
+    o+=w?`<span class="t" data-w="${esc(w)}" data-raw="${esc(m[0])}">${esc(m[0])}</span>`:`<span class="t" data-sayraw="${esc(m[0])}">${esc(m[0])}</span>`;p=m.index+m[0].length}
+  return o+esc(s.slice(p))};
+const sentHTML=(t,raw)=>{const i=t.toLowerCase().indexOf(String(raw).toLowerCase());return i<0?tapWords(t):tapWords(t.slice(0,i))+"<b>"+tapWords(t.slice(i,i+raw.length))+"</b>"+tapWords(t.slice(i+raw.length))};
 const newWords=()=>A?[...A.words.values()].filter(x=>isNew(x.w)&&!(S.book[x.w]&&S.book[x.w].ms)):[];
 
 /* ---------- 朗读 ---------- */
@@ -427,7 +435,7 @@ const renderWL=()=>{$("wlBox").innerHTML=Object.entries(WL).map(([id,L])=>{const
 
 /* ---------- 单词本操作 ---------- */
 const addBook=(w,on)=>{if(on){if(!S.book[w]){const x=A&&A.words.get(w);const st=x?sentOf(x.si,x.raw):{t:"",raw:w};
-    S.book[w]={added:Date.now(),ms:false,sent:st.t,raw:st.raw,src:A&&S.cur?(S.arts.find(a=>a.id===S.cur)||{}).title||"":""}}}
+    S.book[w]={added:Date.now(),ms:false,sent:st.t,raw:st.raw,src:A&&S.cur?(S.arts.find(a=>a.id===S.cur)||{}).title||"":"",srcId:A&&S.cur||""}}}
   else delete S.book[w];save();refresh()};
 const setKnown=w=>{S.known[w]=Date.now();delete S.forced[w];save();refresh();toast(`已记下：你认识 ${w}`)};
 const setMs=(w,on)=>{if(S.book[w]){S.book[w].ms=on;save();refresh()}};
@@ -521,13 +529,26 @@ const renderBook=()=>{
   if(!$("wlBox").hidden)renderWL();
   let ls=all.filter(([,v])=>(filt==="all"||(filt==="done"?v.ms:!v.ms))&&(!onlyList||v.list)).sort((a,b)=>b[1].added-a[1].added);
   const pn=PK.size;[...PK].forEach(w=>{if(!S.book[w])PK.delete(w)});if(PK.size!==pn)savePK();pkCount();if(showTbl)renderTbl();
-  $("book").innerHTML=ls.length?ls.map(([w,v])=>`<div class="it${PK.has(w)?" in":""}${v.ms?" ms":""}"><div class="lc"><label class="pick" title="选中后可导出表格"><input type="checkbox" data-pk="${esc(w)}" ${PK.has(w)?"checked":""} aria-label="选中 ${esc(w)}"></label>${sayBtn(w)}</div>
+  $("book").innerHTML=ls.length?ls.map(([w,v])=>`<div class="it${PK.has(w)?" in":""}${v.ms?" ms":""}"><div class="lc">${sayBtn(w)}<label class="pick" title="选中后可导出表格"><input type="checkbox" data-pk="${esc(w)}" ${PK.has(w)?"checked":""} aria-label="选中 ${esc(w)}"></label></div>
     <div><span class="w" lang="en">${esc(w)}</span>${ipa(w)}${lvTag(w)}
     <div class="mean${quiz?" hide":""}" data-reveal>${esc(mean(w))}</div>${v.sent?`<div class="sent" lang="en">${sentHTML(v.sent,v.raw||w)}</div>`:""}${v.sentZh?`<div class="sent zhs${quiz?" hide":""}" data-reveal>${esc(v.sentZh)}</div>`:""}
     <div class="acts"><button class="pill" data-ms="${esc(w)}" aria-pressed="${!!v.ms}">${v.ms?"✓ 已记住":"标为已记住"}</button><button class="pill" data-del="${esc(w)}">从单词本删除</button></div></div>
-    <button class="say" data-say="${esc(mean(w).replace(/[a-z]+\.\s*|\//g,""))}" data-l="zh" aria-label="读中文">${ico}</button></div>`).join("")
+    <div class="rc"><button class="say" data-say="${esc(mean(w).replace(/[a-z]+\.\s*|\//g,""))}" data-l="zh" aria-label="读中文">${ico}</button>${artOf(v)?`<button class="goArt" data-goart="${esc(w)}" aria-label="跳到原文" title="跳到这句话所在的文章">原文</button>`:""}</div></div>`).join("")
     :`<div class="empty">${all.length?"这里没有单词。":"单词本还是空的。在单词榜里勾选单词，或者在文章里点一个词再点「加入单词本」。也可以点上面的「添加现成词表」。"}</div>`;
 };
+/* ---------- 从单词本跳回原文 ---------- */
+const sentKey=s=>String(s||"").replace(/…$/,"").trim();
+const artOf=v=>{if(!v)return null;let a=v.srcId&&S.arts.find(a=>a.id===v.srcId);if(a)return a;
+  const k=sentKey(v.sent);if(k.length>=8&&(a=S.arts.find(a=>a.text.includes(k))))return a;
+  return v.src&&!v.list?S.arts.find(a=>a.title===v.src)||null:null};
+const goArt=w=>{const v=S.book[w],a=artOf(v);if(!a){toast("找不到原来的文章了（可能已删除）");return}
+  S.cur=a.id;save();$("txt").value=a.text;$("zhTxt").value=manualTr(a);A=analyze(a.text);TR.err="";closeSheet();refresh();showTab("read");autoTr();
+  const k=sentKey(v.sent),at=k?a.text.indexOf(k):-1;let pi=at<0?-1:A.paras.findIndex(([s,e])=>at>=s&&at<e);
+  const prs=document.querySelectorAll("#read .pr");let el=null;
+  if(pi>=0&&prs[pi])el=prs[pi].querySelector(`.t[data-w="${CSS.escape(w)}"]`)||prs[pi];
+  if(!el)el=document.querySelector(`#read .t[data-w="${CSS.escape(w)}"]`);
+  if(el)setTimeout(()=>{el.scrollIntoView({block:"center",behavior:"smooth"});el.classList.add("flash");setTimeout(()=>el.classList.remove("flash"),3400)},60)};
+
 /* ---------- 选词导出表格 ---------- */
 const PK=new Set();let showTbl=false;
 const loadPK=()=>{PK.clear();readLS(KEY+":pk",[]).forEach(w=>PK.add(w));showTbl=!!readLS(KEY+":pkv",false);$("pkView").setAttribute("aria-pressed",String(showTbl));if(!showTbl)$("tbl").hidden=true};
@@ -658,6 +679,7 @@ document.addEventListener("click",e=>{
   if((x=g("[data-unknown]"))){delete S.known[x.dataset.unknown];save();refresh();return}
   if((x=g("[data-ms]")))return setMs(x.dataset.ms,!S.book[x.dataset.ms].ms);
   if((x=g("[data-del]")))return addBook(x.dataset.del,false);
+  if((x=g("[data-goart]")))return goArt(x.dataset.goart);
   if((x=g("[data-reveal].hide")))return x.classList.remove("hide");
   if((x=g("[data-f]"))){filt=x.dataset.f;renderBook();return}
   if((x=g("[data-rate]"))){S.rate=+x.dataset.rate;save();renderSet();return}
@@ -768,7 +790,7 @@ $("toList").onclick=()=>showTab("list");
 $("lvbtn").onclick=()=>showTab("set");
 $("sortOrd").onclick=()=>{sortHard=false;$("sortOrd").setAttribute("aria-pressed","true");$("sortHard").setAttribute("aria-pressed","false");renderList()};
 $("sortHard").onclick=()=>{sortHard=true;$("sortHard").setAttribute("aria-pressed","true");$("sortOrd").setAttribute("aria-pressed","false");renderList()};
-$("addAll").onclick=()=>{const ws=newWords();ws.forEach(x=>{if(!S.book[x.w]){const st=sentOf(x.si,x.raw);S.book[x.w]={added:Date.now(),ms:false,sent:st.t,raw:st.raw,src:""}}});save();refresh();toast(`已加入 ${ws.length} 个词`)};
+$("addAll").onclick=()=>{const ws=newWords();ws.forEach(x=>{if(!S.book[x.w]){const st=sentOf(x.si,x.raw);S.book[x.w]={added:Date.now(),ms:false,sent:st.t,raw:st.raw,src:"",srcId:S.cur||""}}});save();refresh();toast(`已加入 ${ws.length} 个词`)};
 $("quiz").onclick=()=>{quiz=!quiz;$("quiz").setAttribute("aria-pressed",String(quiz));renderBook()};
 $("review").onclick=startReview;
 $("wlBtn").onclick=()=>{const b=$("wlBox"),on=b.hidden;b.hidden=!on;$("wlBtn").setAttribute("aria-pressed",String(on));if(on)renderWL()};
