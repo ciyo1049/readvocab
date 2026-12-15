@@ -222,7 +222,7 @@ body:has(.fbar:not([hidden])) main{padding-bottom:90px}
     <button class="b2" id="arBtn" aria-pressed="false">▶ 自动朗读</button>
     <button class="b2" id="arLockBtn" aria-pressed="false" title="用网上的发音音频朗读，锁屏后有可能继续读（需要联网）">🔒 锁屏模式</button>
     <button class="b2" id="wlBtn" aria-pressed="false">添加现成词表</button>
-    <button class="b2" id="fList" aria-pressed="false" hidden>只看必备词</button>
+    <button class="b2" id="fList" aria-pressed="false" hidden>只看词表里的词</button>
   </div>
   <div id="wlBox" hidden></div>
   <div class="seg" id="sortBar" role="group" aria-label="排序"><span class="st" style="margin:0;align-self:center">排序：</span>
@@ -437,6 +437,13 @@ const WL={ghai1:{title:"GitHub & AI 必备词 · 第1批",tag:"必备词",desc:"
 ["generate","/ˈdʒenəreɪt/","v. 生成","Generate images from text.","根据文字生成图片。"],
 ["output","/ˈaʊtpʊt/","n. 输出（结果）","The output is saved as a PNG file.","输出结果保存为 PNG 文件。"],
 ["limit","/ˈlɪmɪt/","n. 限制；上限","Free users have a daily limit.","免费用户每天有使用上限。"]
+]},
+perm1:{title:"老师讲过的词 · 权限",tag:"课堂词",desc:"和「允许、权限」有关的 5 个词。整句记住就好：Permission denied.／read access／Grant access.／Smoking is not permitted.／Authorize the app.",words:[
+["permission","/pərˈmɪʃən/","n. 许可；权限（一样“东西”，前面常有 have / need）","Permission denied.","权限被拒绝。"],
+["access","/ˈækses/","n. 访问权；使用权（read access 只读，write access 可写）","You only have read access to this repository.","你对这个仓库只有只读权限（只能看，不能改）。"],
+["grant","/ɡrænt/","v. 给予；授予（后面接 access）","Grant write access to your team.","给你的团队写入权限。"],
+["permit","/pərˈmɪt/","v. 允许；准许（加 -ion 变成 permission）","Smoking is not permitted.","不允许吸烟。"],
+["authorize","/ˈɔːθəraɪz/","v. 授权；批准（登录时的绿色按钮）","Authorize the app to access your account.","授权这个应用访问你的账号。"]
 ]}};
 // 例句里要加粗的那个词（require → requires，delete → Deleted）
 const rawIn=(ex,w)=>{const m=ex.match(new RegExp("\\b"+w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"[a-z]*","i"));return m?m[0]:w};
