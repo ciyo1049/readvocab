@@ -87,7 +87,10 @@ textarea{width:100%;min-height:220px;padding:12px;border:1px solid var(--line);b
 .empty{padding:26px;border:2px dashed var(--line);border-radius:12px;color:var(--sub);text-align:center}
 .seg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
 #pkN{margin:0;align-self:center;padding:0 4px}
-#tab-book:has(#rev:not([hidden])) :is(#pickBar,#tbl,#sortBar){display:none}
+#tab-book:has(#rev:not([hidden])) :is(#pickBar,#tbl,#sortBar,#bqBar){display:none}
+#bqBar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+#bq{flex:1 1 220px;min-width:0;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:transparent;color:inherit}
+#bq:focus{outline:2px solid var(--acc);outline-offset:1px}
 .grp{font-size:16px;margin:14px 0 2px;padding:6px 10px;border-left:4px solid var(--acc);background:var(--card);border-radius:6px}
 .it.reading{border:2px solid var(--acc);box-shadow:0 0 0 3px rgba(255,140,0,.25)}
 .fbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:15;display:flex;gap:8px;align-items:center;padding:8px 10px;border-radius:999px;background:var(--ink);color:var(--bg);box-shadow:0 6px 20px rgba(0,0,0,.3);font-size:14px;white-space:nowrap}
@@ -225,6 +228,7 @@ body:has(.fbar:not([hidden])) main{padding-bottom:90px}
     <button class="b2" id="fList" aria-pressed="false" hidden>只看词表里的词</button>
   </div>
   <div id="wlBox" hidden></div>
+  <div id="bqBar"><input type="search" id="bq" placeholder="🔍 检索单词本（英文或中文都可以）" aria-label="检索单词本" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="b2" id="bqX" hidden>清除</button><span class="st" id="bqN"></span></div>
   <div class="seg" id="sortBar" role="group" aria-label="排序"><span class="st" style="margin:0;align-self:center">排序：</span>
     <button class="b2" data-bs="time" aria-pressed="true">按时间</button>
     <button class="b2" data-bs="abc" aria-pressed="false">按拼写</button>
@@ -548,6 +552,7 @@ const renderList=()=>{
     <div class="mean">${esc(mean(x.w))}</div><div class="sent" lang="en">${sentHTML(st.t,st.raw)}</div>
     <div class="acts"><button class="pill" data-known="${esc(x.w)}">我认识，不再标出</button></div></div>${sayBtn(x.w)}</div>`}).join("");
 };
+var bQ="";
 const renderBook=()=>{
   const all=Object.entries(S.book);const done=all.filter(([,v])=>v.ms).length;
   $("nBook").textContent=all.length?`(${all.length})`:"";
@@ -557,9 +562,14 @@ const renderBook=()=>{
   const hasL=all.some(([,v])=>v.list);if(!hasL)onlyList=false;$("fList").hidden=!hasL;$("fList").setAttribute("aria-pressed",String(onlyList));
   if(!$("wlBox").hidden)renderWL();
   let ls=all.filter(([,v])=>(filt==="all"||(filt==="done"?v.ms:!v.ms))&&(!onlyList||v.list)).sort((a,b)=>b[1].added-a[1].added);
+  // 检索：英文看单词和例句，中文看释义和例句翻译
+  const q=bQ.trim().toLowerCase();
+  if(q)ls=ls.filter(([w,v])=>[w,mean(w),v.sent,v.sentZh].some(t=>t&&String(t).toLowerCase().includes(q)))
+    .sort((a,b)=>(b[0].toLowerCase().startsWith(q)?2:b[0].toLowerCase().includes(q)?1:0)-(a[0].toLowerCase().startsWith(q)?2:a[0].toLowerCase().includes(q)?1:0));
+  $("bqX").hidden=!q;$("bqN").textContent=q?`找到 ${ls.length} 个`:"";
   const pn=PK.size;[...PK].forEach(w=>{if(!S.book[w])PK.delete(w)});if(PK.size!==pn)savePK();pkCount();if(showTbl)renderTbl();
   document.querySelectorAll("[data-bs]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.bs===bSort)));
-  if(bSort!=="time")ls.sort((a,b)=>a[0].localeCompare(b[0]));
+  if(bSort!=="time"&&!q)ls.sort((a,b)=>a[0].localeCompare(b[0]));
   const one=([w,v])=>`<div class="it${PK.has(w)?" in":""}${v.ms?" ms":""}${AR&&AR.cur===w?" reading":""}" data-item="${esc(w)}"><div class="lc"><label class="pick" title="选中后可导出表格"><input type="checkbox" data-pk="${esc(w)}" ${PK.has(w)?"checked":""} aria-label="选中 ${esc(w)}"></label>${sayBtn(w)}</div>
     <div><span class="w" lang="en">${esc(w)}</span>${ipa(w)}${lvTag(w)}
     <div class="mean${quiz?" hide":""}" data-reveal>${esc(mean(w))}</div>${v.sent?`<div class="sent" lang="en">${sentHTML(v.sent,v.raw||w)}</div>`:""}${v.sentZh?`<div class="sent zhs${quiz?" hide":""}" data-reveal>${esc(v.sentZh)}</div>`:""}
@@ -571,10 +581,12 @@ const renderBook=()=>{
     body=order.filter(c=>G.has(c)).map(c=>`<h3 class="grp">${esc(c)}<small>${G.get(c).length} 个</small></h3>${G.get(c).map(one).join("")}`).join("")}
   else body=ls.map(one).join("");
   $("book").innerHTML=ls.length?body
-    :`<div class="empty">${all.length?"这里没有单词。":"单词本还是空的。在单词榜里勾选单词，或者在文章里点一个词再点「加入单词本」。也可以点上面的「添加现成词表」。"}</div>`;
+    :`<div class="empty">${q?`没有找到「${esc(bQ.trim())}」。`:all.length?"这里没有单词。":"单词本还是空的。在单词榜里勾选单词，或者在文章里点一个词再点「加入单词本」。也可以点上面的「添加现成词表」。"}</div>`;
 };
 /* ---------- 单词本排序：添加时间 / 字母 / 按类别 ---------- */
 let bSort=readLS(KEY+":bs","time");
+$("bq").addEventListener("input",e=>{bQ=e.target.value;arStop();renderBook()});
+$("bqX").onclick=()=>{bQ="";$("bq").value="";arStop();renderBook();$("bq").focus()};
 // 按中文意思里的关键词大致分类（离线判断，不一定百分之百准）
 const CATS=[
  ["电脑与网络","文件|程序|软件|网站|网络|网页|代码|命令|电脑|计算机|数据|服务器|安装|下载|上传|账户|账号|密码|登录|应用|版本|仓库|分支|配置|系统|终端|浏览器|模型|编程|运行|编辑|删除|保存|界面|按钮|存储|设备|功能|用户|权限|授权|插件|工具|测试|错误|更新|同步|链接|邮件|屏幕|输入|输出"],
