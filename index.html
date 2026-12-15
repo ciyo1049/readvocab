@@ -87,7 +87,9 @@ textarea{width:100%;min-height:220px;padding:12px;border:1px solid var(--line);b
 .empty{padding:26px;border:2px dashed var(--line);border-radius:12px;color:var(--sub);text-align:center}
 .seg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
 #pkN{margin:0;align-self:center;padding:0 4px}
-#tab-book:has(#rev:not([hidden])) :is(#pickBar,#tbl){display:none}
+#tab-book:has(#rev:not([hidden])) :is(#pickBar,#tbl,#sortBar){display:none}
+.grp{font-size:16px;margin:14px 0 2px;padding:6px 10px;border-left:4px solid var(--acc);background:var(--card);border-radius:6px}
+.grp small{font-weight:400;color:var(--sub);margin-left:8px;font-size:13px}
 .lc,.rc{display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:10px;align-self:stretch}
 .goArt{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;font-size:12px;line-height:1.1;padding:0}
 .t.flash{animation:fl 1.6s ease 2}
@@ -211,6 +213,11 @@ textarea{width:100%;min-height:220px;padding:12px;border:1px solid var(--line);b
     <button class="b2" id="fList" aria-pressed="false" hidden>只看必备词</button>
   </div>
   <div id="wlBox" hidden></div>
+  <div class="seg" id="sortBar" role="group" aria-label="排序"><span class="st" style="margin:0;align-self:center">排序：</span>
+    <button class="b2" data-bs="time" aria-pressed="true">按时间</button>
+    <button class="b2" data-bs="abc" aria-pressed="false">按拼写</button>
+    <button class="b2" data-bs="cat" aria-pressed="false">按类别</button>
+  </div>
   <div class="seg" id="pickBar">
     <button class="b2" id="pkAll">全选</button>
     <button class="b2" id="pkNone">全不选</button>
@@ -529,13 +536,42 @@ const renderBook=()=>{
   if(!$("wlBox").hidden)renderWL();
   let ls=all.filter(([,v])=>(filt==="all"||(filt==="done"?v.ms:!v.ms))&&(!onlyList||v.list)).sort((a,b)=>b[1].added-a[1].added);
   const pn=PK.size;[...PK].forEach(w=>{if(!S.book[w])PK.delete(w)});if(PK.size!==pn)savePK();pkCount();if(showTbl)renderTbl();
-  $("book").innerHTML=ls.length?ls.map(([w,v])=>`<div class="it${PK.has(w)?" in":""}${v.ms?" ms":""}"><div class="lc">${sayBtn(w)}<label class="pick" title="选中后可导出表格"><input type="checkbox" data-pk="${esc(w)}" ${PK.has(w)?"checked":""} aria-label="选中 ${esc(w)}"></label></div>
+  document.querySelectorAll("[data-bs]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.bs===bSort)));
+  if(bSort!=="time")ls.sort((a,b)=>a[0].localeCompare(b[0]));
+  const one=([w,v])=>`<div class="it${PK.has(w)?" in":""}${v.ms?" ms":""}"><div class="lc">${sayBtn(w)}<label class="pick" title="选中后可导出表格"><input type="checkbox" data-pk="${esc(w)}" ${PK.has(w)?"checked":""} aria-label="选中 ${esc(w)}"></label></div>
     <div><span class="w" lang="en">${esc(w)}</span>${ipa(w)}${lvTag(w)}
     <div class="mean${quiz?" hide":""}" data-reveal>${esc(mean(w))}</div>${v.sent?`<div class="sent" lang="en">${sentHTML(v.sent,v.raw||w)}</div>`:""}${v.sentZh?`<div class="sent zhs${quiz?" hide":""}" data-reveal>${esc(v.sentZh)}</div>`:""}
     <div class="acts"><button class="pill" data-ms="${esc(w)}" aria-pressed="${!!v.ms}">${v.ms?"✓ 已记住":"标为已记住"}</button><button class="pill" data-del="${esc(w)}">从单词本删除</button></div></div>
-    <div class="rc"><button class="say" data-say="${esc(mean(w).replace(/[a-z]+\.\s*|\//g,""))}" data-l="zh" aria-label="读中文">${ico}</button>${artOf(v)?`<button class="goArt" data-goart="${esc(w)}" aria-label="跳到原文" title="跳到这句话所在的文章">原文</button>`:""}</div></div>`).join("")
+    <div class="rc"><button class="say" data-say="${esc(mean(w).replace(/[a-z]+\.\s*|\//g,""))}" data-l="zh" aria-label="读中文">${ico}</button>${artOf(v)?`<button class="goArt" data-goart="${esc(w)}" aria-label="跳到原文" title="跳到这句话所在的文章">原文</button>`:""}</div></div>`;
+  let body="";
+  if(bSort==="cat"){const G=new Map();ls.forEach(e=>{const c=catOf(e[0]);if(!G.has(c))G.set(c,[]);G.get(c).push(e)});
+    const order=[...new Set([...CATS.map(c=>c[0]),...POSCAT.map(c=>c[1]),"其他"])];
+    body=order.filter(c=>G.has(c)).map(c=>`<h3 class="grp">${esc(c)}<small>${G.get(c).length} 个</small></h3>${G.get(c).map(one).join("")}`).join("")}
+  else body=ls.map(one).join("");
+  $("book").innerHTML=ls.length?body
     :`<div class="empty">${all.length?"这里没有单词。":"单词本还是空的。在单词榜里勾选单词，或者在文章里点一个词再点「加入单词本」。也可以点上面的「添加现成词表」。"}</div>`;
 };
+/* ---------- 单词本排序：添加时间 / 字母 / 按类别 ---------- */
+let bSort=readLS(KEY+":bs","time");
+// 按中文意思里的关键词大致分类（离线判断，不一定百分之百准）
+const CATS=[
+ ["电脑与网络","文件|程序|软件|网站|网络|网页|代码|命令|电脑|计算机|数据|服务器|安装|下载|上传|账户|账号|密码|登录|应用|版本|仓库|分支|配置|系统|终端|浏览器|模型|编程|运行|编辑|删除|保存|界面|按钮|存储|设备|功能|用户|权限|授权|插件|工具|测试|错误|更新|同步|链接|邮件|屏幕|输入|输出"],
+ ["人物与关系","父母|父亲|母亲|爸|妈|朋友|孩子|儿童|兄弟|姐妹|妻子|丈夫|亲戚|邻居|同事|顾客|老师|学生|医生|员工|家人|家庭|祖父|祖母|人们|人员|男人|女人|婴儿|彼此|互相|陌生人|成员|主人"],
+ ["身体与健康","身体|头|手|脚|眼|耳|嘴|心脏|疾病|生病|健康|医院|药|疼|痛|伤|血|皮肤|呼吸|睡"],
+ ["感情与性格","爱|喜欢|讨厌|恨|害怕|恐惧|高兴|快乐|幸福|难过|伤心|悲|生气|愤怒|担心|忧虑|感到|感情|情绪|性格|友好|勇敢|骄傲|害羞|惊讶|希望|满意|失望|孤独|紧张|耐心|诚实|善良"],
+ ["家居与生活","房子|房屋|房间|公寓|卧室|厨房|客厅|家具|衣服|衣柜|床|窗|门|阳台|浴室|桌|椅|沙发|地板|天花板|墙|食物|吃|喝|饭|菜|水果|饮料|购物|衣"],
+ ["时间与频率","时间|时候|日子|每天|今天|明天|昨天|一天|年|月份|个月|星期|周|早上|晚上|夜|小时|分钟|经常|总是|有时|立刻|马上|期间|以前|以后|最近|将来|过去|曾经|永远|日期|那天|另一天"],
+ ["地点与方向","地方|城市|国家|街|路|地点|位置|方向|附近|远|旁边|里面|外面|区域|地区|世界|场所|东方|西方|南方|北方"],
+ ["工作与学习","工作|职业|公司|学习|学校|考试|会议|项目|任务|商业|生意|钱|价格|费用|买|卖|付款|经济|报告|计划|管理|经理|课|知识|研究|练习"],
+ ["自然与天气","天气|雨|雪|风|山|河|海|湖|树|花|草|动物|鸟|鱼|植物|自然|太阳|月亮|星|空气|森林|土地"],
+ ["数量与程度","巨大|广阔|宽敞|大量|很多|许多|少量|非常|极其|全部|所有|一些|每|数量|数字|大小|尺寸|多少|几乎|完全|稍微"],
+];
+const POSCAT=[["v","动作（动词）"],["adj","样子（形容词）"],["a","样子（形容词）"],["adv","方式（副词）"],["n","东西（名词）"]];
+const catOf=w=>{const m=String(mean(w)).replace(/\\[rn]/g,"\n"),first=m.split(/[\n；;]/).slice(0,2).join("；");
+  let best="",bn=0;for(const[c,k]of CATS){const re=new RegExp(k,"g"),n=(first.match(re)||[]).length*2+(m.match(re)||[]).length;if(n>bn){bn=n;best=c}}
+  if(best)return best;const p=(m.match(/^\s*([a-z]+)\./)||[])[1];if(p){if(p==="vt"||p==="vi")return POSCAT[0][1];const q=POSCAT.find(x=>x[0]===p);if(q)return q[1]}
+  return"其他"};
+
 /* ---------- 从单词本跳回原文 ---------- */
 const sentKey=s=>String(s||"").replace(/…$/,"").trim();
 const artOf=v=>{if(!v)return null;let a=v.srcId&&S.arts.find(a=>a.id===v.srcId);if(a)return a;
@@ -680,6 +716,7 @@ document.addEventListener("click",e=>{
   if((x=g("[data-ms]")))return setMs(x.dataset.ms,!S.book[x.dataset.ms].ms);
   if((x=g("[data-del]")))return addBook(x.dataset.del,false);
   if((x=g("[data-goart]")))return goArt(x.dataset.goart);
+  if((x=g("[data-bs]"))){bSort=x.dataset.bs;try{localStorage.setItem(KEY+":bs",JSON.stringify(bSort))}catch(e){}renderBook();return}
   if((x=g("[data-reveal].hide")))return x.classList.remove("hide");
   if((x=g("[data-f]"))){filt=x.dataset.f;renderBook();return}
   if((x=g("[data-rate]"))){S.rate=+x.dataset.rate;save();renderSet();return}
