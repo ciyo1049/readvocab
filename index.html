@@ -220,6 +220,7 @@ body:has(.fbar:not([hidden])) main{padding-bottom:90px}
     <button class="b2" id="quiz" aria-pressed="false">遮住中文</button>
     <button class="b1" id="review">开始复习</button>
     <button class="b2" id="arBtn" aria-pressed="false">▶ 自动朗读</button>
+    <button class="b2" id="arLockBtn" aria-pressed="false" title="用网上的发音音频朗读，锁屏后有可能继续读（需要联网）">🔒 锁屏模式</button>
     <button class="b2" id="wlBtn" aria-pressed="false">添加现成词表</button>
     <button class="b2" id="fList" aria-pressed="false" hidden>只看必备词</button>
   </div>
@@ -598,25 +599,56 @@ let arSlow=readLS(KEY+":arslow",0.45); // 慢速 = 正常语速 × arSlow
 const arShow=()=>{const on=!!AR,p=on&&AR.paused;$("arBtn").setAttribute("aria-pressed",String(on&&!p));$("arBtn").textContent=!on?"▶ 自动朗读":p?"▶ 继续朗读":"⏸ 暂停朗读";
   $("arBar").hidden=!on;if(on){$("arInfo").textContent=`${p?"已暂停":"正在朗读"} ${AR.i+1} / ${AR.ws.length}`;$("arPause").textContent=p?"▶ 继续":"⏸ 暂停"}
   document.querySelectorAll("[data-arslow]").forEach(b=>b.setAttribute("aria-pressed",String(+b.dataset.arslow===arSlow)));
+  $("arLockBtn").setAttribute("aria-pressed",String(arLock));$("arLockBtn").textContent=arLock?"🔒 锁屏模式：开":"🔒 锁屏模式：关";
   document.querySelectorAll("#book .it.reading").forEach(e=>e.classList.remove("reading"));
   if(on&&AR.cur){const el=document.querySelector(`#book .it[data-item="${CSS.escape(AR.cur)}"]`);if(el)el.classList.add("reading")}};
-const arStop=()=>{if(!AR)return;AR=null;try{syn&&syn.cancel()}catch(e){}arShow()};
-const arPause=()=>{if(!AR||AR.paused)return;AR.paused=true;AR.run++;try{syn.cancel()}catch(e){}arShow()};
-const arResume=()=>{if(!AR)return;AR.paused=false;AR.run++;try{syn.cancel()}catch(e){}arRun(AR,AR.run)};
+const arHush=()=>{try{syn&&syn.cancel()}catch(e){}laStop()};
+const arStop=()=>{if(!AR)return;AR=null;arHush();arShow()};
+const arPause=()=>{if(!AR||AR.paused)return;AR.paused=true;AR.run++;arHush();arShow()};
+const arResume=()=>{if(!AR)return;AR.paused=false;AR.run++;arErr=0;arHush();arRun(AR,AR.run)};
 // 从第 i 个词开始读（朗读中或暂停时点单词卡片，也会用到）
-const arFrom=w=>{if(!AR)return;const i=AR.ws.indexOf(w);if(i<0)return;AR.i=i;AR.step=0;AR.paused=false;AR.run++;try{syn.cancel()}catch(e){}arRun(AR,AR.run)};
+const arFrom=w=>{if(!AR)return;const i=AR.ws.indexOf(w);if(i<0)return;AR.i=i;AR.step=0;AR.paused=false;AR.run++;arErr=0;arHush();arRun(AR,AR.run)};
 const arStart=()=>{if(!syn){toast("这个浏览器不支持朗读");return}
   const its=[...document.querySelectorAll("#book .it[data-item]")];if(!its.length){toast("这里没有单词");return}
   let i=its.findIndex(e=>e.getBoundingClientRect().bottom>90);if(i<0)i=0;
-  AR={ws:its.map(e=>e.dataset.item),i,step:0,paused:false,run:1,cur:null};closeSheet();try{syn.cancel()}catch(e){}arRun(AR,1)};
+  AR={ws:its.map(e=>e.dataset.item),i,step:0,paused:false,run:1,cur:null};arErr=0;closeSheet();arHush();arRun(AR,1)};
+/* ---- 锁屏模式：不用手机语音，改放网上的发音音频（像听音乐一样，锁屏后有可能继续放） ---- */
+let arLock=!!readLS(KEY+":arlock",false),LA=null,laEnd=null;
+// 音频放在一个不带来源信息(no-referrer)的小框架里，否则谷歌发音会拒绝
+const laEl=()=>{if(LA)return LA;const f=document.createElement("iframe");f.hidden=true;f.setAttribute("aria-hidden","true");
+  document.body.appendChild(f);const d=f.contentDocument;d.open();d.write('<!doctype html><meta name="referrer" content="no-referrer"><audio id="a" preload="auto" playsinline></audio>');d.close();
+  LA=d.getElementById("a");LA.preservesPitch=true;LA.webkitPreservesPitch=true;
+  const fin=()=>{const e=laEnd;laEnd=null;if(e)e()};LA.addEventListener("ended",fin);LA.addEventListener("error",()=>{arErr++;fin()});return LA};
+let arErr=0;const SIL={};
+// 做一段无声的声音，用来在两遍之间停顿（锁屏时计时器可能不准，所以用无声音频来停）
+const silence=ms=>{if(SIL[ms])return SIL[ms];const sr=8000,n=Math.round(sr*ms/1000),b=new ArrayBuffer(44+n),v=new DataView(b),s=(o,t)=>[...t].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+  s(0,"RIFF");v.setUint32(4,36+n,true);s(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr,true);v.setUint16(32,1,true);v.setUint16(34,8,true);s(36,"data");v.setUint32(40,n,true);
+  new Uint8Array(b,44).fill(128);return SIL[ms]=URL.createObjectURL(new Blob([b],{type:"audio/wav"}))};
+const ttsUrl=(t,lang,slow)=>`https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl=${lang==="en"?"en-US":"zh-CN"}${slow?"&ttsspeed=0.3":""}&q=${encodeURIComponent(String(t).slice(0,190))}`;
+const laPlay=(src,rate)=>new Promise(ok=>{const a=laEl();let t=0;laEnd=()=>{clearTimeout(t);ok()};a.src=src;a.playbackRate=rate||1;
+  t=setTimeout(()=>{const e=laEnd;laEnd=null;if(e)e()},30000);const p=a.play();if(p&&p.catch)p.catch(()=>{arErr++;const e=laEnd;laEnd=null;if(e)e()})});
+const laStop=()=>{if(LA){try{LA.pause()}catch(e){}}const e=laEnd;laEnd=null;if(e)e()};
+const arMedia=w=>{try{const ms=navigator.mediaSession;if(!ms)return;ms.metadata=new MediaMetadata({title:w,artist:"读文记词 · 单词本",album:"自动朗读"});
+  ms.setActionHandler("play",()=>arResume());ms.setActionHandler("pause",()=>arPause());
+  ms.setActionHandler("nexttrack",()=>{if(AR&&AR.i+1<AR.ws.length)arFrom(AR.ws[AR.i+1])});ms.setActionHandler("previoustrack",()=>{if(AR&&AR.i>0)arFrom(AR.ws[AR.i-1])})}catch(e){}};
+// 读一句：锁屏模式放网络音频，否则用手机语音
+const arSay=async(t,l,slowStep,R,slow)=>{t=String(t||"").trim();if(!t)return;
+  if(!arLock)return say1(t,l,slowStep?slow:R);
+  const k=slowStep?({0.6:1,0.45:.85,0.3:.7}[arSlow]||.85):R;return laPlay(ttsUrl(t,l,slowStep),k)};
+const arGap=ms=>arLock?laPlay(silence(ms),1):sleep(ms);
+arShow();
+
 const arRun=async(me,run)=>{const live=()=>AR===me&&me.run===run&&!me.paused;
   for(;me.i<me.ws.length;me.i++,me.step=0){if(!live())return;const w=me.ws[me.i],v=S.book[w];if(!v)continue;me.cur=w;arShow();
     const el=document.querySelector(`#book .it[data-item="${CSS.escape(w)}"]`);if(el)el.scrollIntoView({block:"center",behavior:"smooth"});
     const R=S.rate||1,slow=Math.max(.2,R*arSlow);
     const zh=mean(w).replace(/\\[rn]|[\r\n]+/g,"；").replace(/[a-z]+\.\s*|\//g,"");
-    // [文字, 语言, 语速, 读完后停多久(毫秒)]
-    const steps=[[w,"en",R,900],[w,"en",slow,900],[w,"en",slow,900],[zh,"zh",R,900],[v.sent,"en",R,1000],[v.sent,"en",slow,2000]];
-    for(;me.step<steps.length;me.step++){const[t,l,r,gap]=steps[me.step];if(!live())return;await say1(t,l,r);if(!live())return;await sleep(gap)}}
+    // [文字, 语言, 是否慢速, 读完后停多久(毫秒)]
+    const steps=[[w,"en",0,900],[w,"en",1,900],[w,"en",1,900],[zh,"zh",0,900],[v.sent,"en",0,1000],[v.sent,"en",1,2000]];
+    if(arLock)arMedia(w);
+    for(;me.step<steps.length;me.step++){const[t,l,sl,gap]=steps[me.step];if(!live())return;await arSay(t,l,sl,R,slow);if(!live())return;
+      if(arLock&&arErr>=3){AR=null;arShow();toast("网络发音放不出来，请检查网络，或关掉「锁屏模式」");return}
+      await arGap(gap)}}
   if(live()){AR=null;arShow();toast("朗读完了")}};
 
 /* ---------- 从单词本跳回原文 ---------- */
@@ -771,6 +803,9 @@ document.addEventListener("click",e=>{
   if((x=g("[data-goart]")))return goArt(x.dataset.goart);
   if(g("#arBtn")||g("#arPause"))return !AR?arStart():AR.paused?arResume():arPause();
   if(g("#arStop"))return arStop();
+  if(g("#arLockBtn")){arLock=!arLock;try{localStorage.setItem(KEY+":arlock",JSON.stringify(arLock))}catch(e){}arShow();
+    toast(arLock?"锁屏模式：用网上的发音音频朗读，需要联网。锁屏后有可能继续读。":"已关闭锁屏模式，改用手机语音");
+    if(AR&&!AR.paused){AR.run++;arHush();arRun(AR,AR.run)}return}
   if((x=g("[data-arslow]"))){arSlow=+x.dataset.arslow;try{localStorage.setItem(KEY+":arslow",JSON.stringify(arSlow))}catch(e){}arShow();return}
   // 朗读中（或暂停时）点单词卡片的空白处：从这个词开始读
   if(AR&&(x=g("#book .it[data-item]"))&&!g("button,input,label,.t,[data-reveal].hide"))return arFrom(x.dataset.item);
