@@ -92,6 +92,11 @@ textarea{width:100%;min-height:220px;padding:12px;border:1px solid var(--line);b
 .it.reading{border:2px solid var(--acc);box-shadow:0 0 0 3px rgba(255,140,0,.25)}
 .fbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:15;display:flex;gap:8px;align-items:center;padding:8px 10px;border-radius:999px;background:var(--ink);color:var(--bg);box-shadow:0 6px 20px rgba(0,0,0,.3);font-size:14px;white-space:nowrap}
 .fbar[hidden]{display:none}
+#arBar{flex-direction:column;border-radius:18px;gap:6px}
+.arRow{display:flex;gap:8px;align-items:center}
+.fbar button.gray{background:#666}
+.fbar button.sm{min-height:34px;padding:0 12px;background:transparent;border:1px solid var(--bg);color:var(--bg)}
+.fbar button.sm[aria-pressed="true"]{background:var(--acc);border-color:var(--acc)}
 body:has(.fbar:not([hidden])) main{padding-bottom:90px}
 .fbar button{min-height:40px;padding:0 14px;border-radius:999px;border:0;background:var(--acc);color:#fff;font-size:15px;cursor:pointer}
 .grp small{font-weight:400;color:var(--sub);margin-left:8px;font-size:13px}
@@ -235,7 +240,8 @@ body:has(.fbar:not([hidden])) main{padding-bottom:90px}
   <div class="list" id="book"></div>
   <div id="rev" hidden></div>
 </section>
-<div class="fbar" id="arBar" hidden><span id="arInfo"></span><button id="arStop">■ 停止朗读</button></div>
+<div class="fbar" id="arBar" hidden><div class="arRow"><span id="arInfo"></span><button id="arPause">⏸ 暂停</button><button id="arStop" class="gray">■ 停止</button></div>
+  <div class="arRow">慢速：<button class="sm" data-arslow="0.6">慢</button><button class="sm" data-arslow="0.45">更慢</button><button class="sm" data-arslow="0.3">最慢</button></div></div>
 <div class="fbar" id="backBar" hidden><button id="backBook">← 回到单词本</button></div>
 
 <section id="tab-set" hidden>
@@ -367,7 +373,7 @@ const newWords=()=>A?[...A.words.values()].filter(x=>isNew(x.w)&&!(S.book[x.w]&&
 const syn=window.speechSynthesis;let voices=[];
 const lv=()=>{try{voices=syn.getVoices()}catch(e){}};if(syn){lv();syn.onvoiceschanged=lv}
 const voiceFor=l=>{const p=l==="en"?/^en[-_]US/i:/^zh[-_](CN|Hans)/i,q=l==="en"?/^en/i:/^zh/i;return voices.find(v=>p.test(v.lang))||voices.find(v=>q.test(v.lang))};
-const speak=(text,lang,btn)=>{if(!syn){toast("这个浏览器不支持朗读");return}if(AR)arStop();try{syn.cancel();document.querySelectorAll(".say.playing").forEach(b=>b.classList.remove("playing"));
+const speak=(text,lang,btn)=>{if(!syn){toast("这个浏览器不支持朗读");return}if(AR)arPause();try{syn.cancel();document.querySelectorAll(".say.playing").forEach(b=>b.classList.remove("playing"));
   const u=new SpeechSynthesisUtterance(text);u.lang=lang==="en"?"en-US":"zh-CN";const v=voiceFor(lang);if(v)u.voice=v;u.rate=S.rate||1;
   if(btn){u.onstart=()=>btn.classList.add("playing");u.onend=u.onerror=()=>btn.classList.remove("playing")}syn.speak(u)}catch(e){toast("朗读失败")}};
 const ico='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>';
@@ -587,22 +593,30 @@ const say1=(text,lang,rate)=>new Promise(ok=>{text=String(text||"").trim();if(!s
   const f=()=>{if(!done){done=true;clearTimeout(t);ok()}};
   try{const u=new SpeechSynthesisUtterance(text);u.lang=lang==="en"?"en-US":"zh-CN";const v=voiceFor(lang);if(v)u.voice=v;u.rate=rate;
     u.onend=u.onerror=f;t=setTimeout(f,3000+text.length*(lang==="en"?160:320)/rate);syn.speak(u)}catch(e){f()}});
-const arShow=()=>{const on=!!AR;$("arBtn").setAttribute("aria-pressed",String(on));$("arBtn").textContent=on?"■ 停止朗读":"▶ 自动朗读";
-  $("arBar").hidden=!on;if(on)$("arInfo").textContent=`正在朗读 ${AR.i+1} / ${AR.ws.length}`;
+// AR={ws:单词顺序, i:第几个词, step:这个词读到第几步, paused:是否暂停, run:每次开始/继续都加 1，用来让旧的朗读停下}
+let arSlow=readLS(KEY+":arslow",0.45); // 慢速 = 正常语速 × arSlow
+const arShow=()=>{const on=!!AR,p=on&&AR.paused;$("arBtn").setAttribute("aria-pressed",String(on&&!p));$("arBtn").textContent=!on?"▶ 自动朗读":p?"▶ 继续朗读":"⏸ 暂停朗读";
+  $("arBar").hidden=!on;if(on){$("arInfo").textContent=`${p?"已暂停":"正在朗读"} ${AR.i+1} / ${AR.ws.length}`;$("arPause").textContent=p?"▶ 继续":"⏸ 暂停"}
+  document.querySelectorAll("[data-arslow]").forEach(b=>b.setAttribute("aria-pressed",String(+b.dataset.arslow===arSlow)));
   document.querySelectorAll("#book .it.reading").forEach(e=>e.classList.remove("reading"));
   if(on&&AR.cur){const el=document.querySelector(`#book .it[data-item="${CSS.escape(AR.cur)}"]`);if(el)el.classList.add("reading")}};
 const arStop=()=>{if(!AR)return;AR=null;try{syn&&syn.cancel()}catch(e){}arShow()};
+const arPause=()=>{if(!AR||AR.paused)return;AR.paused=true;AR.run++;try{syn.cancel()}catch(e){}arShow()};
+const arResume=()=>{if(!AR)return;AR.paused=false;AR.run++;try{syn.cancel()}catch(e){}arRun(AR,AR.run)};
+// 从第 i 个词开始读（朗读中或暂停时点单词卡片，也会用到）
+const arFrom=w=>{if(!AR)return;const i=AR.ws.indexOf(w);if(i<0)return;AR.i=i;AR.step=0;AR.paused=false;AR.run++;try{syn.cancel()}catch(e){}arRun(AR,AR.run)};
 const arStart=()=>{if(!syn){toast("这个浏览器不支持朗读");return}
   const its=[...document.querySelectorAll("#book .it[data-item]")];if(!its.length){toast("这里没有单词");return}
   let i=its.findIndex(e=>e.getBoundingClientRect().bottom>90);if(i<0)i=0;
-  AR={ws:its.map(e=>e.dataset.item),i,cur:null};closeSheet();try{syn.cancel()}catch(e){}arRun(AR)};
-const arRun=async me=>{const R=S.rate||1,slow=Math.max(.4,R*.6),live=()=>AR===me;
-  for(;me.i<me.ws.length;me.i++){if(!live())return;const w=me.ws[me.i],v=S.book[w];if(!v)continue;me.cur=w;arShow();
+  AR={ws:its.map(e=>e.dataset.item),i,step:0,paused:false,run:1,cur:null};closeSheet();try{syn.cancel()}catch(e){}arRun(AR,1)};
+const arRun=async(me,run)=>{const live=()=>AR===me&&me.run===run&&!me.paused;
+  for(;me.i<me.ws.length;me.i++,me.step=0){if(!live())return;const w=me.ws[me.i],v=S.book[w];if(!v)continue;me.cur=w;arShow();
     const el=document.querySelector(`#book .it[data-item="${CSS.escape(w)}"]`);if(el)el.scrollIntoView({block:"center",behavior:"smooth"});
+    const R=S.rate||1,slow=Math.max(.2,R*arSlow);
     const zh=mean(w).replace(/\\[rn]|[\r\n]+/g,"；").replace(/[a-z]+\.\s*|\//g,"");
-    const steps=[[w,"en",R],[w,"en",slow],[w,"en",slow],[zh,"zh",R],[v.sent,"en",R],[v.sent,"en",slow]];
-    for(const[t,l,r]of steps){if(!live())return;await say1(t,l,r);if(!live())return;await sleep(350)}
-    await sleep(1500)}
+    // [文字, 语言, 语速, 读完后停多久(毫秒)]
+    const steps=[[w,"en",R,900],[w,"en",slow,900],[w,"en",slow,900],[zh,"zh",R,900],[v.sent,"en",R,1000],[v.sent,"en",slow,2000]];
+    for(;me.step<steps.length;me.step++){const[t,l,r,gap]=steps[me.step];if(!live())return;await say1(t,l,r);if(!live())return;await sleep(gap)}}
   if(live()){AR=null;arShow();toast("朗读完了")}};
 
 /* ---------- 从单词本跳回原文 ---------- */
@@ -755,8 +769,11 @@ document.addEventListener("click",e=>{
   if((x=g("[data-ms]")))return setMs(x.dataset.ms,!S.book[x.dataset.ms].ms);
   if((x=g("[data-del]")))return addBook(x.dataset.del,false);
   if((x=g("[data-goart]")))return goArt(x.dataset.goart);
-  if(g("#arBtn"))return AR?arStop():arStart();
+  if(g("#arBtn")||g("#arPause"))return !AR?arStart():AR.paused?arResume():arPause();
   if(g("#arStop"))return arStop();
+  if((x=g("[data-arslow]"))){arSlow=+x.dataset.arslow;try{localStorage.setItem(KEY+":arslow",JSON.stringify(arSlow))}catch(e){}arShow();return}
+  // 朗读中（或暂停时）点单词卡片的空白处：从这个词开始读
+  if(AR&&(x=g("#book .it[data-item]"))&&!g("button,input,label,.t,[data-reveal].hide"))return arFrom(x.dataset.item);
   if(g("#backBook"))return showTab("book");
   if((x=g("[data-bs]"))){bSort=x.dataset.bs;try{localStorage.setItem(KEY+":bs",JSON.stringify(bSort))}catch(e){}renderBook();return}
   if((x=g("[data-reveal].hide")))return x.classList.remove("hide");
