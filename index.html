@@ -89,6 +89,11 @@ textarea{width:100%;min-height:220px;padding:12px;border:1px solid var(--line);b
 #pkN{margin:0;align-self:center;padding:0 4px}
 #tab-book:has(#rev:not([hidden])) :is(#pickBar,#tbl,#sortBar){display:none}
 .grp{font-size:16px;margin:14px 0 2px;padding:6px 10px;border-left:4px solid var(--acc);background:var(--card);border-radius:6px}
+.it.reading{border:2px solid var(--acc);box-shadow:0 0 0 3px rgba(255,140,0,.25)}
+.fbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:15;display:flex;gap:8px;align-items:center;padding:8px 10px;border-radius:999px;background:var(--ink);color:var(--bg);box-shadow:0 6px 20px rgba(0,0,0,.3);font-size:14px;white-space:nowrap}
+.fbar[hidden]{display:none}
+body:has(.fbar:not([hidden])) main{padding-bottom:90px}
+.fbar button{min-height:40px;padding:0 14px;border-radius:999px;border:0;background:var(--acc);color:#fff;font-size:15px;cursor:pointer}
 .grp small{font-weight:400;color:var(--sub);margin-left:8px;font-size:13px}
 .lc,.rc{display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:10px;align-self:stretch}
 .goArt{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;font-size:12px;line-height:1.1;padding:0}
@@ -209,6 +214,7 @@ textarea{width:100%;min-height:220px;padding:12px;border:1px solid var(--line);b
     <button class="b2" data-f="all" aria-pressed="false">全部</button>
     <button class="b2" id="quiz" aria-pressed="false">遮住中文</button>
     <button class="b1" id="review">开始复习</button>
+    <button class="b2" id="arBtn" aria-pressed="false">▶ 自动朗读</button>
     <button class="b2" id="wlBtn" aria-pressed="false">添加现成词表</button>
     <button class="b2" id="fList" aria-pressed="false" hidden>只看必备词</button>
   </div>
@@ -229,6 +235,8 @@ textarea{width:100%;min-height:220px;padding:12px;border:1px solid var(--line);b
   <div class="list" id="book"></div>
   <div id="rev" hidden></div>
 </section>
+<div class="fbar" id="arBar" hidden><span id="arInfo"></span><button id="arStop">■ 停止朗读</button></div>
+<div class="fbar" id="backBar" hidden><button id="backBook">← 回到单词本</button></div>
 
 <section id="tab-set" hidden>
   <div class="box" id="acctBox" hidden>
@@ -359,7 +367,7 @@ const newWords=()=>A?[...A.words.values()].filter(x=>isNew(x.w)&&!(S.book[x.w]&&
 const syn=window.speechSynthesis;let voices=[];
 const lv=()=>{try{voices=syn.getVoices()}catch(e){}};if(syn){lv();syn.onvoiceschanged=lv}
 const voiceFor=l=>{const p=l==="en"?/^en[-_]US/i:/^zh[-_](CN|Hans)/i,q=l==="en"?/^en/i:/^zh/i;return voices.find(v=>p.test(v.lang))||voices.find(v=>q.test(v.lang))};
-const speak=(text,lang,btn)=>{if(!syn){toast("这个浏览器不支持朗读");return}try{syn.cancel();document.querySelectorAll(".say.playing").forEach(b=>b.classList.remove("playing"));
+const speak=(text,lang,btn)=>{if(!syn){toast("这个浏览器不支持朗读");return}if(AR)arStop();try{syn.cancel();document.querySelectorAll(".say.playing").forEach(b=>b.classList.remove("playing"));
   const u=new SpeechSynthesisUtterance(text);u.lang=lang==="en"?"en-US":"zh-CN";const v=voiceFor(lang);if(v)u.voice=v;u.rate=S.rate||1;
   if(btn){u.onstart=()=>btn.classList.add("playing");u.onend=u.onerror=()=>btn.classList.remove("playing")}syn.speak(u)}catch(e){toast("朗读失败")}};
 const ico='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>';
@@ -538,7 +546,7 @@ const renderBook=()=>{
   const pn=PK.size;[...PK].forEach(w=>{if(!S.book[w])PK.delete(w)});if(PK.size!==pn)savePK();pkCount();if(showTbl)renderTbl();
   document.querySelectorAll("[data-bs]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.bs===bSort)));
   if(bSort!=="time")ls.sort((a,b)=>a[0].localeCompare(b[0]));
-  const one=([w,v])=>`<div class="it${PK.has(w)?" in":""}${v.ms?" ms":""}"><div class="lc">${sayBtn(w)}<label class="pick" title="选中后可导出表格"><input type="checkbox" data-pk="${esc(w)}" ${PK.has(w)?"checked":""} aria-label="选中 ${esc(w)}"></label></div>
+  const one=([w,v])=>`<div class="it${PK.has(w)?" in":""}${v.ms?" ms":""}${AR&&AR.cur===w?" reading":""}" data-item="${esc(w)}"><div class="lc"><label class="pick" title="选中后可导出表格"><input type="checkbox" data-pk="${esc(w)}" ${PK.has(w)?"checked":""} aria-label="选中 ${esc(w)}"></label>${sayBtn(w)}</div>
     <div><span class="w" lang="en">${esc(w)}</span>${ipa(w)}${lvTag(w)}
     <div class="mean${quiz?" hide":""}" data-reveal>${esc(mean(w))}</div>${v.sent?`<div class="sent" lang="en">${sentHTML(v.sent,v.raw||w)}</div>`:""}${v.sentZh?`<div class="sent zhs${quiz?" hide":""}" data-reveal>${esc(v.sentZh)}</div>`:""}
     <div class="acts"><button class="pill" data-ms="${esc(w)}" aria-pressed="${!!v.ms}">${v.ms?"✓ 已记住":"标为已记住"}</button><button class="pill" data-del="${esc(w)}">从单词本删除</button></div></div>
@@ -572,12 +580,39 @@ const catOf=w=>{const m=String(mean(w)).replace(/\\[rn]/g,"\n"),first=m.split(/[
   if(best)return best;const p=(m.match(/^\s*([a-z]+)\./)||[])[1];if(p){if(p==="vt"||p==="vi")return POSCAT[0][1];const q=POSCAT.find(x=>x[0]===p);if(q)return q[1]}
   return"其他"};
 
+/* ---------- 单词本自动朗读 ---------- */
+// 每个词：正常速度读 1 遍 → 慢速读 2 遍 → 读中文释义 → 例句正常读 1 遍 → 慢速 1 遍 → 停一下 → 下一个词
+let AR=null;
+const say1=(text,lang,rate)=>new Promise(ok=>{text=String(text||"").trim();if(!syn||!text)return ok();let done=false,t=0;
+  const f=()=>{if(!done){done=true;clearTimeout(t);ok()}};
+  try{const u=new SpeechSynthesisUtterance(text);u.lang=lang==="en"?"en-US":"zh-CN";const v=voiceFor(lang);if(v)u.voice=v;u.rate=rate;
+    u.onend=u.onerror=f;t=setTimeout(f,3000+text.length*(lang==="en"?160:320)/rate);syn.speak(u)}catch(e){f()}});
+const arShow=()=>{const on=!!AR;$("arBtn").setAttribute("aria-pressed",String(on));$("arBtn").textContent=on?"■ 停止朗读":"▶ 自动朗读";
+  $("arBar").hidden=!on;if(on)$("arInfo").textContent=`正在朗读 ${AR.i+1} / ${AR.ws.length}`;
+  document.querySelectorAll("#book .it.reading").forEach(e=>e.classList.remove("reading"));
+  if(on&&AR.cur){const el=document.querySelector(`#book .it[data-item="${CSS.escape(AR.cur)}"]`);if(el)el.classList.add("reading")}};
+const arStop=()=>{if(!AR)return;AR=null;try{syn&&syn.cancel()}catch(e){}arShow()};
+const arStart=()=>{if(!syn){toast("这个浏览器不支持朗读");return}
+  const its=[...document.querySelectorAll("#book .it[data-item]")];if(!its.length){toast("这里没有单词");return}
+  let i=its.findIndex(e=>e.getBoundingClientRect().bottom>90);if(i<0)i=0;
+  AR={ws:its.map(e=>e.dataset.item),i,cur:null};closeSheet();try{syn.cancel()}catch(e){}arRun(AR)};
+const arRun=async me=>{const R=S.rate||1,slow=Math.max(.4,R*.6),live=()=>AR===me;
+  for(;me.i<me.ws.length;me.i++){if(!live())return;const w=me.ws[me.i],v=S.book[w];if(!v)continue;me.cur=w;arShow();
+    const el=document.querySelector(`#book .it[data-item="${CSS.escape(w)}"]`);if(el)el.scrollIntoView({block:"center",behavior:"smooth"});
+    const zh=mean(w).replace(/\\[rn]|[\r\n]+/g,"；").replace(/[a-z]+\.\s*|\//g,"");
+    const steps=[[w,"en",R],[w,"en",slow],[w,"en",slow],[zh,"zh",R],[v.sent,"en",R],[v.sent,"en",slow]];
+    for(const[t,l,r]of steps){if(!live())return;await say1(t,l,r);if(!live())return;await sleep(350)}
+    await sleep(1500)}
+  if(live()){AR=null;arShow();toast("朗读完了")}};
+
 /* ---------- 从单词本跳回原文 ---------- */
+let bookY=null,fromBook=false;
 const sentKey=s=>String(s||"").replace(/…$/,"").trim();
 const artOf=v=>{if(!v)return null;let a=v.srcId&&S.arts.find(a=>a.id===v.srcId);if(a)return a;
   const k=sentKey(v.sent);if(k.length>=8&&(a=S.arts.find(a=>a.text.includes(k))))return a;
   return v.src&&!v.list?S.arts.find(a=>a.title===v.src)||null:null};
 const goArt=w=>{const v=S.book[w],a=artOf(v);if(!a){toast("找不到原来的文章了（可能已删除）");return}
+  bookY=scrollY;fromBook=true;arStop();
   S.cur=a.id;save();$("txt").value=a.text;$("zhTxt").value=manualTr(a);A=analyze(a.text);TR.err="";closeSheet();refresh();showTab("read");autoTr();
   const k=sentKey(v.sent),at=k?a.text.indexOf(k):-1;let pi=at<0?-1:A.paras.findIndex(([s,e])=>at>=s&&at<e);
   const prs=document.querySelectorAll("#read .pr");let el=null;
@@ -665,7 +700,7 @@ const closeSheet=()=>{selW=null;$("sheet").classList.remove("open");document.que
 
 /* ---------- 复习 ---------- */
 let RQ=null;
-const startReview=()=>{
+const startReview=()=>{arStop();
   let ws=Object.entries(S.book).filter(([,v])=>!v.ms).map(([w])=>w);
   if(!ws.length)ws=Object.keys(S.book);
   if(!ws.length){toast("单词本是空的");return}
@@ -695,8 +730,12 @@ const go=()=>{const text=$("txt").value.trim();if(!text){toast("请先粘贴英�
   S.arts.unshift(art);S.arts=S.arts.slice(0,30);S.cur=id;save();
   A=analyze(text);TR.err="";closeSheet();refresh();window.scrollTo(0,0);if(!zm)autoTr()};
 let pendingGo=false;
-const showTab=t=>{tab=t;document.querySelectorAll("[data-tab]").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.tab===t)));
-  ["read","list","book","set"].forEach(n=>$("tab-"+n).hidden=n!==t);if(t!=="book"&&RQ){RQ=null;$("rev").hidden=true;$("book").hidden=false}window.scrollTo(0,0)};
+const showTab=t=>{if(tab==="book"&&t!=="book"){bookY=scrollY;arStop()}
+  tab=t;document.querySelectorAll("[data-tab]").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.tab===t)));
+  ["read","list","book","set"].forEach(n=>$("tab-"+n).hidden=n!==t);if(t!=="book"&&RQ){RQ=null;$("rev").hidden=true;$("book").hidden=false}
+  if(t!=="read")fromBook=false;$("backBar").hidden=!(t==="read"&&fromBook);
+  // 回到单词本时，停在离开前的位置
+  window.scrollTo(0,t==="book"&&bookY!=null?bookY:0)};
 document.addEventListener("click",e=>{
   const g=s=>e.target.closest(s);let x;
   if((x=g("[data-tab]")))return showTab(x.dataset.tab);
@@ -716,6 +755,9 @@ document.addEventListener("click",e=>{
   if((x=g("[data-ms]")))return setMs(x.dataset.ms,!S.book[x.dataset.ms].ms);
   if((x=g("[data-del]")))return addBook(x.dataset.del,false);
   if((x=g("[data-goart]")))return goArt(x.dataset.goart);
+  if(g("#arBtn"))return AR?arStop():arStart();
+  if(g("#arStop"))return arStop();
+  if(g("#backBook"))return showTab("book");
   if((x=g("[data-bs]"))){bSort=x.dataset.bs;try{localStorage.setItem(KEY+":bs",JSON.stringify(bSort))}catch(e){}renderBook();return}
   if((x=g("[data-reveal].hide")))return x.classList.remove("hide");
   if((x=g("[data-f]"))){filt=x.dataset.f;renderBook();return}
