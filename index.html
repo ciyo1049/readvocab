@@ -44,7 +44,9 @@ textarea{width:100%;min-height:220px;padding:12px;border:1px solid var(--line);b
 .t.sel{outline:2px solid var(--acc)}
 .t.ph{text-decoration:underline dotted var(--acc) 2px;text-underline-offset:5px}
 .t.phb{text-decoration-style:solid}
-mark.zhl{background:var(--hl);color:inherit;font-weight:700;border-radius:3px;padding:0 1px}
+mark.zhl{background:light-dark(#b9efc4,#1e6b34);color:inherit;font-weight:700;border-radius:3px;padding:0 2px;box-shadow:0 0 0 1px light-dark(#3cb05a,#4fd17a)}
+.shTr{margin:-4px 0 10px;font-size:16px;line-height:1.7}
+body:has(#sheet.open) main{padding-bottom:65vh}
 .phbox{margin:10px 0;padding:10px 12px;border:1px dashed var(--acc);border-radius:12px}
 .phbox .hd2{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .paras{display:grid;gap:14px}
@@ -201,7 +203,7 @@ body:has(.fbar:not([hidden])) main{padding-bottom:90px}
     <div class="seg" role="group" aria-label="对照方式"><button class="b2" data-lay="lr">左右对照</button><button class="b2" data-lay="tb">上下对照</button><button class="b2" data-lay="en">只看英文</button></div>
     <div class="seg" role="group" aria-label="翻译语言"><button class="b2" data-tl="zh">翻成中文</button><button class="b2" data-tl="ja">翻成日文</button></div>
     <div class="trbar" id="trbar"></div>
-    <div class="legend"><span><i style="background:var(--hl)"></i>生词</span><span><i style="background:var(--hlOn)"></i>在单词本里</span><span class="t ph" style="cursor:default">词组</span><span>点文章里的任何一个词，会自动发音并显示意思，翻译里对应的意思也会标出来</span></div>
+    <div class="legend"><span><i style="background:var(--hl)"></i>生词</span><span><i style="background:var(--hlOn)"></i>在单词本里</span><span class="t ph" style="cursor:default">词组</span><span><mark class="zhl">绿色</mark>＝点的词在翻译里的意思</span><span>点文章里的任何一个词，会自动发音并显示意思</span></div>
     <div class="paras" id="read"></div>
   </div>
   <h2 style="margin-top:28px">最近的文章</h2>
@@ -1065,6 +1067,7 @@ const openSheet=(w,keep,quiet,ph)=>{
   selW=w;const r=DM.get(w);if(!r)return;const inb=S.book[w];const nw=isNew(w);const pb=ph&&S.book[ph];
   $("sheetIn").innerHTML=`<div class="hd">${sayBtn(w)}<div><span class="w" lang="en">${esc(w)}</span>${ipa(w)}${lvTag(w)}</div><button class="x" id="shx" aria-label="关闭">×</button></div>
   <div class="mean" style="margin:10px 0;font-size:17px">${esc(r[2])}</div>
+  <div class="shTr" id="shTr" hidden></div>
   ${ph?`<div class="phbox"><div class="hd2">${sayBtn(ph)}<span class="st" style="margin:0">这里是词组</span><b lang="en" style="font-size:18px">${esc(ph)}</b></div>
    <div class="mean" style="margin:6px 0;font-size:17px">${esc(mean(ph))}</div>
    <div class="acts"><button class="pill" data-add2="${esc(ph)}" aria-pressed="${!!pb}">${pb?"✓ 词组在单词本里（点击移除）":"＋ 把词组加入单词本"}</button></div></div>`:""}
@@ -1073,7 +1076,7 @@ const openSheet=(w,keep,quiet,ph)=>{
    ${inb?`<button class="pill" data-ms="${esc(w)}" aria-pressed="${!!inb.ms}">${inb.ms?"✓ 已记住":"标为已记住"}</button>`:""}
    ${nw?`<button class="pill" data-known="${esc(w)}">我认识，不再标出</button>`:`<button class="pill" data-forced="${esc(w)}">这个词我不熟，标成生词</button>`}
   </div>`;
-  $("sheet").classList.add("open");
+  $("sheet").classList.add("open");hlShowTr();
   if(!keep)document.querySelectorAll(".t.sel").forEach(e=>e.classList.remove("sel")),document.querySelectorAll(`.t[data-w="${CSS.escape(w)}"]`).forEach(e=>e.classList.add("sel"));
 };
 const closeSheet=()=>{selW=null;selPh=null;HL=null;hlClear();$("sheet").classList.remove("open");document.querySelectorAll(".t.sel").forEach(e=>e.classList.remove("sel"))};
@@ -1089,24 +1092,45 @@ const gTerms=async(w,tl)=>{const k=tl+"|"+w;if(TRC.has(k))return TRC.get(k);cons
     (j&&j[1]||[]).forEach(d=>(d[1]||[]).forEach(z=>out.push(z)))}catch(e){}
   TRC.set(k,out);return out};
 const STOPC=new Set([..."的了是在有一不人和就也要这那个们我你他她它被把对从到上下中大小多少能会说"]);
-const hlClear=()=>document.querySelectorAll("#read .zh[data-o]").forEach(el=>{el.textContent=el.dataset.o;delete el.dataset.o});
-// 在一段翻译里标出这些词；完整的词找不到时，再用两个字的片段找
+let HLtxt=""; // 单词卡里显示的「译文里：……」
+const hlClear=()=>{document.querySelectorAll("[data-o]").forEach(el=>{el.textContent=el.dataset.o;delete el.dataset.o});HLtxt="";hlShowTr()};
+const hlShowTr=()=>{const b=$("shTr");if(!b)return;b.hidden=!HLtxt;b.innerHTML=HLtxt};
+// 在一段翻译里找这些词；完整的词找不到时，再用两个字的片段找。返回找到的位置
 const VAR={"帐":"账","着":"著","唯":"惟","于":"於","里":"裡"};const fold=s=>String(s).replace(/[帐着唯于里]/g,c=>VAR[c]); // 异体字当成一样
-const hlMark=(el,terms)=>{const o0=el.dataset.o!=null?el.dataset.o:(el.dataset.o=el.textContent),o=fold(o0);
+const hlFind=(o0,terms)=>{const o=fold(o0);
   const T=[...new Set(terms.map(t=>fold(String(t||"").trim())))].filter(t=>t&&(t.length>=2||!STOPC.has(t))).sort((a,b)=>b.length-a.length);
   const find=L=>{const R=[];for(const t of L){let i=o.indexOf(t);while(i>=0){const e=i+t.length;if(!R.some(r=>i<r[1]&&e>r[0]))R.push([i,e]);i=o.indexOf(t,e)}}return R};
   let R=find(T);
   if(!R.length){const sub=new Set();T.forEach(t=>{if(t.length>=3)for(let i=0;i+2<=t.length;i++){const s=t.slice(i,i+2);if(![...s].some(c=>STOPC.has(c)))sub.add(s)}});R=find([...sub])}
-  R.sort((a,b)=>a[0]-b[0]);let h="",p=0;R.forEach(([s,e])=>{h+=esc(o0.slice(p,s))+`<mark class="zhl">${esc(o0.slice(s,e))}</mark>`;p=e});
-  el.innerHTML=h+esc(o0.slice(p));return R.length};
-const hlApply=async()=>{const H=HL;if(!H)return;hlClear();const el=document.querySelectorAll("#read .pr")[H.pi];const zh=el&&el.querySelector(".zh:not(.wait)");if(!zh)return;
-  const tl=TLS[tk()].code;
-  // 顺序：词组（词典）→ 词组（联网查）→ 单词（词典）→ 单词（联网查）；找到就停
+  return R.sort((a,b)=>a[0]-b[0])};
+const hlPaint=(el,o0,R)=>{let h="",p=0;R.forEach(([s,e])=>{h+=esc(o0.slice(p,s))+`<mark class="zhl">${esc(o0.slice(s,e))}</mark>`;p=e});el.innerHTML=h+esc(o0.slice(p))};
+// 标出来的地方如果被下面的单词卡挡住了，就把页面往上移一点
+const hlScroll=el=>setTimeout(()=>{const m=el.querySelector("mark.zhl");const sh=$("sheet");if(!m||!sh.classList.contains("open"))return; // 等单词卡升上来以后再量
+  const r=m.getBoundingClientRect(),top=sh.getBoundingClientRect().top;
+  if(r.bottom>top-12)window.scrollBy({top:r.bottom-(top-24),behavior:"smooth"}); // 只移动需要的距离
+  else if(r.top<70)window.scrollBy({top:r.top-90,behavior:"smooth"})},260);
+const hlApply=async()=>{const H=HL;if(!H)return;
+  let zh=H.el;if(zh&&!zh.isConnected)zh=null;
+  if(!zh&&H.pi!=null){const el=document.querySelectorAll("#read .pr")[H.pi];zh=el&&el.querySelector(".zh:not(.wait)")}
+  hlClear();if(!zh)return;const o0=zh.textContent;
+  const tl=H.el?"zh-CN":TLS[tk()].code;
+  // 顺序：词组（词典）→ 词组（联网查）→ 单词（词典）→ 单词（联网查）。找到两个字以上的词就停；只找到一个字时，继续找更好的
   const tries=[];if(H.ph)tries.push(async()=>zhTerms(mean(H.ph)),()=>gTerms(H.ph,tl));
   tries.push(async()=>zhTerms(mean(H.w)),()=>gTerms(H.w,tl));
-  for(const f of tries){const t=await f();if(HL!==H)return;if(hlMark(zh,t))return}};
-const hlFrom=x=>{const pr=x.closest("#read .pr");if(!pr){HL=null;hlClear();return}
-  HL={pi:[...document.querySelectorAll("#read .pr")].indexOf(pr),w:x.dataset.w,ph:x.dataset.ph||null};hlApply()};
+  let best=[],bs=0;
+  for(const f of tries){const t=await f();if(HL!==H)return;const R=hlFind(o0,t);const sc=R.reduce((n,[s,e])=>Math.max(n,e-s),0);
+    if(sc>bs){best=R;bs=sc}if(bs>=2)break}
+  if(HL!==H)return;
+  if(best.length){zh.dataset.o=o0;hlPaint(zh,o0,best);hlScroll(zh);
+    HLtxt=`译文里：${[...new Set(best.map(([s,e])=>o0.slice(s,e)))].map(t=>`<mark class="zhl">${esc(t)}</mark>`).join("　")}`}
+  else HLtxt=`<span class="st" style="margin:0">译文里没有找到对应的词</span>`;
+  hlShowTr()};
+// 点的是文章里的词，还是单词本／单词榜例句里的词
+const hlFrom=x=>{const pr=x.closest("#read .pr"),it=x.closest(".it"),zs=it&&it.querySelector(".sent.zhs:not(.hide)");
+  if(pr)HL={pi:[...document.querySelectorAll("#read .pr")].indexOf(pr),w:x.dataset.w,ph:x.dataset.ph||null};
+  else if(zs)HL={el:zs,w:x.dataset.w,ph:null};
+  else{HL=null;hlClear();return}
+  hlApply()};
 
 /* ---------- 复习 ---------- */
 let RQ=null;
