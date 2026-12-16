@@ -42,6 +42,11 @@ textarea{width:100%;min-height:220px;padding:12px;border:1px solid var(--line);b
 .t.nw{background:var(--hl);font-weight:600;padding:0 2px}
 .t.bk{background:var(--hlOn);color:#fff;font-weight:600;padding:0 2px}
 .t.sel{outline:2px solid var(--acc)}
+.t.ph{text-decoration:underline dotted var(--acc) 2px;text-underline-offset:5px}
+.t.phb{text-decoration-style:solid}
+mark.zhl{background:var(--hl);color:inherit;font-weight:700;border-radius:3px;padding:0 1px}
+.phbox{margin:10px 0;padding:10px 12px;border:1px dashed var(--acc);border-radius:12px}
+.phbox .hd2{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .paras{display:grid;gap:14px}
 .pr{display:grid;gap:6px 22px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;position:relative}
 .pr .en{font-size:18px;line-height:1.85;white-space:pre-wrap;overflow-wrap:anywhere;padding-right:40px}
@@ -196,7 +201,7 @@ body:has(.fbar:not([hidden])) main{padding-bottom:90px}
     <div class="seg" role="group" aria-label="对照方式"><button class="b2" data-lay="lr">左右对照</button><button class="b2" data-lay="tb">上下对照</button><button class="b2" data-lay="en">只看英文</button></div>
     <div class="seg" role="group" aria-label="翻译语言"><button class="b2" data-tl="zh">翻成中文</button><button class="b2" data-tl="ja">翻成日文</button></div>
     <div class="trbar" id="trbar"></div>
-    <div class="legend"><span><i style="background:var(--hl)"></i>生词</span><span><i style="background:var(--hlOn)"></i>在单词本里</span><span>点文章里的任何一个词，会自动发音并显示意思</span></div>
+    <div class="legend"><span><i style="background:var(--hl)"></i>生词</span><span><i style="background:var(--hlOn)"></i>在单词本里</span><span class="t ph" style="cursor:default">词组</span><span>点文章里的任何一个词，会自动发音并显示意思，翻译里对应的意思也会标出来</span></div>
     <div class="paras" id="read"></div>
   </div>
   <h2 style="margin-top:28px">最近的文章</h2>
@@ -224,6 +229,7 @@ body:has(.fbar:not([hidden])) main{padding-bottom:90px}
     <button class="b1" id="review">开始复习</button>
     <button class="b2" id="arBtn" aria-pressed="false">▶ 自动朗读</button>
     <button class="b2" id="arLockBtn" aria-pressed="false" title="用网上的发音音频朗读，锁屏后有可能继续读（需要联网）">🔒 锁屏模式</button>
+    <button class="b2" id="wakeBtn" aria-pressed="false" title="打开后，用这个程序时屏幕不会自动变暗、锁屏">☀ 不息屏</button>
     <button class="b2" id="wlBtn" aria-pressed="false">添加现成词表</button>
     <button class="b2" id="fList" aria-pressed="false" hidden>只看词表里的词</button>
   </div>
@@ -269,6 +275,11 @@ body:has(.fbar:not([hidden])) main{padding-bottom:90px}
     <div class="seg"><button class="b2" data-rate="1">正常</button><button class="b2" data-rate="0.7">慢速</button></div>
   </div>
   <div class="box">
+    <h2>不息屏（屏幕常亮）</h2>
+    <p class="st">打开后，用这个程序的时候，屏幕不会自动变暗、锁屏。切到别的程序或者按侧面按钮锁屏以后就不起作用了。比较费电，不用时可以关掉。单词本上面的「☀ 不息屏」按钮也是同一个开关。</p>
+    <div class="seg"><button class="b2" data-wake="1">打开</button><button class="b2" data-wake="0">关闭</button></div>
+  </div>
+  <div class="box">
     <h2>「我认识」的词 <span id="nKnown" class="st"></span></h2>
     <p class="st">点过「我认识」的词不会再被标成生词。</p>
     <div class="list" id="knownList"></div>
@@ -299,6 +310,277 @@ body:has(.fbar:not([hidden])) main{padding-bottom:90px}
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const DM=new Map();(window.DICT||[]).forEach(r=>DM.set(r[0],r));
+/* ---------- 常用词组（文章里出现时，也当作一个“词”列出来） ---------- */
+// 格式：词组|中文。第一个词用原形（文章里的 looked / looking 也能认出来）
+const PHR=`look forward to|期待，盼望
+look for|寻找
+look after|照顾
+look up|查（字典等）；抬头看
+look into|调查，研究
+look out|小心，当心
+look like|看起来像
+look back|回顾，回想
+find out|查明，发现
+figure out|弄明白，想出
+point out|指出
+carry out|执行，实施
+work out|解决；算出；锻炼
+turn out|结果是；原来是
+turn on|打开（电器）
+turn off|关掉（电器）
+turn up|调大；出现
+turn down|调小；拒绝
+turn into|变成
+give up|放弃
+give in|屈服，让步
+give back|归还
+give away|赠送；泄露
+take off|起飞；脱下
+take on|承担；呈现
+take over|接管，接手
+take care of|照顾；处理
+take part in|参加
+take place|发生，举行
+take advantage of|利用
+take into account|考虑到
+take up|开始从事；占用
+take away|拿走
+take out|取出
+put off|推迟
+put on|穿上；上演
+put up with|忍受
+put forward|提出（建议）
+put away|收起来
+put out|扑灭；发布
+set up|建立；设置，搭建
+set out|出发；开始
+set off|出发；引发
+get up|起床
+get on|上（车）；进展
+get off|下（车）
+get along with|与……相处
+get rid of|摆脱，去掉
+get used to|习惯于
+get over|克服；从……中恢复
+get back|回来；取回
+get through|通过；接通；熬过
+come up with|想出，提出
+come across|偶然遇到
+come back|回来
+come out|出来；出版；结果是
+come true|实现
+come from|来自
+go on|继续；发生
+go through|经历；仔细检查
+go over|复习；仔细检查
+go back|回去
+go ahead|开始；继续进行
+go out|出去；熄灭
+go up|上升
+go down|下降
+bring up|提出；抚养
+bring about|带来，引起
+bring back|带回；使回忆起
+break down|出故障；崩溃
+break up|分手；打碎
+break out|爆发
+break into|闯入
+call off|取消
+call for|需要；要求
+call back|回电话
+check in|登记入住；办理登机
+check out|结账离开；看看
+check for|检查有没有
+fill in|填写
+fill out|填写（表格）
+fill up|装满
+hand in|上交
+hand out|分发
+hold on|稍等；坚持
+hold up|举起；耽搁
+keep up with|跟上
+keep on|继续
+keep in touch|保持联系
+keep track of|记录，掌握动态
+log in|登录
+log out|退出登录
+sign in|登录
+sign up|注册，报名
+sign out|退出登录
+make up|编造；组成；化妆
+make sure|确保，确认
+make sense|讲得通，有道理
+make use of|利用
+make a decision|做决定
+make progress|取得进步
+pay attention to|注意
+pay off|还清；取得成功
+pick up|捡起；接（人）；学会
+run out of|用完
+run into|偶然遇到；撞上
+show up|出现，露面
+shut down|关闭；关机
+slow down|减速，放慢
+speed up|加速
+stand for|代表；象征
+stand out|突出，显眼
+stay up|熬夜
+take a look|看一看
+think about|考虑；想起
+think of|想到；认为
+try on|试穿
+try out|试用
+wake up|醒来
+warm up|热身；变暖
+wash up|洗餐具；洗手洗脸
+wear out|磨破；使筋疲力尽
+write down|写下，记下
+back up|备份；支持
+boot up|启动（电脑）
+clean up|打扫干净
+cut down|削减；砍倒
+cut off|切断
+deal with|处理，应付
+depend on|依靠；取决于
+rely on|依靠，依赖
+focus on|集中于
+belong to|属于
+refer to|提到；参考；指的是
+lead to|导致
+result in|导致
+result from|由……引起
+consist of|由……组成
+apply for|申请
+apply to|适用于
+agree with|同意（某人）
+care about|关心，在乎
+care for|照顾；喜欢
+suffer from|受……之苦
+succeed in|在……方面成功
+prepare for|为……做准备
+wait for|等待
+search for|搜索，寻找
+ask for|请求，要求
+account for|解释；占（比例）
+add up|合计；说得通
+end up|最后（落得）
+grow up|长大
+hang out|闲逛，一起玩
+hang up|挂断电话
+let down|使失望
+pass away|去世
+point to|指向；表明
+put together|组装；汇集
+scroll down|向下滚动
+sort out|整理；解决
+switch on|打开（开关）
+switch off|关掉（开关）
+plug in|插上电源
+opt out|选择退出
+opt in|选择加入
+roll out|推出，发布
+reach out|联系，伸出援手
+in order to|为了
+as well as|以及；和……一样
+as soon as|一……就……
+as long as|只要
+as a result|结果，因此
+as a matter of fact|事实上
+as far as|就……而言；远至
+at least|至少
+at most|至多
+at first|起初
+at last|最后，终于
+at once|立刻；同时
+at the same time|同时
+at the moment|此刻，目前
+at all|根本；全然
+by the way|顺便说一下
+by accident|偶然
+in fact|事实上
+in addition|另外，此外
+in addition to|除……之外
+in advance|提前，预先
+in case|以防万一
+in case of|万一，如果发生
+in charge of|负责，主管
+in front of|在……前面
+in general|一般来说
+in particular|尤其，特别
+in spite of|尽管
+in terms of|就……而言
+in the end|最后
+in time|及时
+on time|准时
+on purpose|故意
+on the other hand|另一方面
+on behalf of|代表
+instead of|代替，而不是
+because of|因为
+due to|由于
+according to|根据，按照
+thanks to|多亏，由于
+such as|例如
+so that|以便，为了
+even though|即使，尽管
+even if|即使
+rather than|而不是
+more and more|越来越多
+no longer|不再
+not only|不仅
+up to|多达；由……决定
+out of|在……之外；出于；从……中
+a number of|许多
+a variety of|各种各样的
+a great deal of|大量的
+plenty of|大量，充足的
+be able to|能够
+be about to|即将，正要
+be aware of|意识到，知道
+be capable of|有能力做
+be familiar with|熟悉
+be interested in|对……感兴趣
+be likely to|很可能
+be responsible for|对……负责
+be supposed to|应该；被认为
+be willing to|愿意
+be good at|擅长
+be afraid of|害怕
+be proud of|为……骄傲
+be satisfied with|对……满意
+be similar to|与……相似
+be different from|与……不同
+be made of|由……制成
+be known as|被称为
+be based on|以……为基础
+be related to|与……有关
+have to|不得不，必须
+had better|最好
+would rather|宁愿
+no matter|无论
+on and off|断断续续
+from time to time|有时，不时
+all of a sudden|突然
+for example|例如
+for instance|例如
+for the first time|第一次
+first of all|首先
+after all|毕竟
+above all|最重要的是
+each other|互相
+one another|互相
+right away|立刻，马上
+so far|到目前为止
+sooner or later|迟早
+up to date|最新的
+out of date|过时的
+make friends|交朋友
+pull request|合并请求（简称 PR）
+open source|开源`.split("\n").map(l=>l.split("|"));
+PHR.forEach(([p,z])=>{if(!DM.has(p))DM.set(p,[p,"",z,0,0,"ph"])});
+// 按第一个词分组，长的词组优先（take care of 先于 take care）
+const PHI=new Map();PHR.map(([p])=>[p.split(" "),p]).sort((a,b)=>b[0].length-a[0].length).forEach(x=>{const f=x[0][0];if(!PHI.has(f))PHI.set(f,[]);PHI.get(f).push(x)});
+const PRON=new Set(["it","them","him","her","me","us","you","this","that","these","those"]);
 const FM=window.FORMS||{};
 const LEVELS=[[1,"初中","中考词汇，约 1500 词"],[2,"高中","高考词汇，约 3500 词"],[3,"大学四级","CET-4，约 4500 词"],[4,"大学六级","CET-6，约 6500 词"],[5,"考研","约 8000 词"],[6,"雅思 / 托福","约 10000 词"]];
 const TH={1:1500,2:3500,3:4500,4:6500,5:8000,6:10000};
@@ -315,7 +597,7 @@ let mirror=readLS(KEY+":m",{});
 const saveLocal=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem(KEY+":m",JSON.stringify(mirror))}catch(e){toast("保存失败：浏览器存储空间不足")}};
 let syncPush=null;
 const save=()=>{saveLocal();if(syncPush)syncPush()};
-const toast=m=>{const t=$("toast");t.textContent=m;t.classList.add("on");clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove("on"),1800)};
+const toast=(m,ms)=>{const t=$("toast");t.textContent=m;t.classList.add("on");clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove("on"),ms||1800)};
 
 /* ---------- 词形还原 ---------- */
 const lemma=raw=>{
@@ -359,9 +641,21 @@ const analyze=text=>{
     const name=cap&&before.length>0&&!/[:;]$/.test(before);
     toks.push({s,e:s+m[0].length,w:lemma(m[0]),name,si});
   }
+  // 找词组：几个词连在一起（中间只有空格），在同一句里；turn it off 这种中间夹一个代词的也算
+  const low=t=>text.slice(t.s,t.e).toLowerCase(),same=(t,x)=>low(t)===x||t.w===x;
+  const gap=(a,b)=>a&&b&&a.si===b.si&&/^[\s-]{1,3}$/.test(text.slice(a.e,b.s));
+  const phs=[];
+  for(let i=0;i<toks.length;i++){const t=toks[i];if(t.ph)continue;
+    const cs=[...(PHI.get(low(t))||[]),...(t.w&&t.w!==low(t)?PHI.get(t.w)||[]:[])].sort((a,b)=>b[0].length-a[0].length);
+    for(const[ws,p]of cs){let j=i,ix=[i],ok=true;
+      for(let k=1;k<ws.length;k++){const n=toks[j+1],n2=toks[j+2];
+        if(ws.length===2&&n&&n2&&PRON.has(low(n))&&gap(toks[j],n)&&gap(n,n2)&&same(n2,ws[k])&&!(n.ph||n2.ph)){ix.push(j+2);j+=2;continue}
+        if(!gap(toks[j],n)||n.ph||!same(n,ws[k])){ok=false;break}ix.push(j+1);j++}
+      if(ok){ix.forEach(k=>toks[k].ph=p);phs.push({w:p,s:t.s,e:toks[j].e,si:t.si});break}}}
   const words=new Map();let total=0;
   toks.forEach(t=>{if(!t.w)return;total++;if(t.name)return;
     if(!words.has(t.w))words.set(t.w,{w:t.w,count:0,si:t.si,first:t.s,raw:text.slice(t.s,t.e)});words.get(t.w).count++});
+  phs.forEach(x=>{if(!words.has(x.w))words.set(x.w,{w:x.w,count:0,si:x.si,first:x.s,raw:text.slice(x.s,x.e),ph:true});words.get(x.w).count++});
   const paras=[];const pre=/[^\n]+/g;while((m=pre.exec(text))){if(m[0].trim())paras.push([m.index,m.index+m[0].length])}
   return{text,toks,sents,words,total,paras};
 };
@@ -385,7 +679,7 @@ const ico='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-wid
 const sayBtn=(t,l="en")=>`<button class="say" data-say="${esc(t)}" data-l="${l}" aria-label="朗读 ${esc(t)}">${ico}</button>`;
 // 现成词表里的词自带美式音标和中文（S.book[w].ipa / .zh），优先用词表的
 const ipa=w=>{const b=S.book[w];if(b&&b.ipa)return `<span class="ipa">${esc(b.ipa)}</span>`;const r=DM.get(w);return r&&r[1]?`<span class="ipa">/${esc(r[1])}/</span>`:""};
-const lvTag=w=>{const b=S.book[w];if(b&&b.list)return `<span class="lv">${esc((WL[b.list]||{}).tag||"词表")}</span>`;const r=DM.get(w);return r&&r[3]?`<span class="lv">${LVNAME[r[3]]}</span>`:""};
+const lvTag=w=>{const b=S.book[w];if(b&&b.list)return `<span class="lv">${esc((WL[b.list]||{}).tag||"词表")}</span>`;const r=DM.get(w);if(r&&r[5]==="ph")return `<span class="lv">词组</span>`;return r&&r[3]?`<span class="lv">${LVNAME[r[3]]}</span>`:""};
 const mean=w=>{const b=S.book[w];if(b&&b.zh)return b.zh;const r=DM.get(w);return r?r[2]:""};
 
 /* ---------- 现成词表 ---------- */
@@ -515,6 +809,7 @@ const autoTr=()=>{const art=curArt(),k=tk();if(S.auto!==false&&art&&!(art[k]&&ar
 
 /* ---------- 渲染 ---------- */
 let tab="read",sortHard=false,filt="todo",quiz=false,selW=null;
+var HL=null,selPh=null; // HL：翻译里要高亮的 {pi:第几段, w:单词, ph:词组}
 const renderRead=()=>{
   document.querySelectorAll("[data-tl]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.tl===tk())));tlLabels();
   if(!A){$("editor").hidden=false;$("reader").hidden=true;return}
@@ -526,12 +821,13 @@ const renderRead=()=>{
     while(ti<A.toks.length&&A.toks[ti].s<ps)ti++;
     while(ti<A.toks.length&&A.toks[ti].e<=pe){const t=A.toks[ti++];e+=esc(A.text.slice(p,t.s));const raw=A.text.slice(t.s,t.e);
       if(t.w&&!(t.name&&!isNew(t.w))){const inb=S.book[t.w],cls=inb&&!inb.ms?" bk":(!inb&&isNew(t.w)&&!t.name?" nw":"");
-        e+=`<span class="t${cls}${selW===t.w?" sel":""}" tabindex="0" data-w="${esc(t.w)}" data-raw="${esc(raw)}">${esc(raw)}</span>`}
-      else e+=`<span class="t" data-sayraw="${esc(raw)}">${esc(raw)}</span>`;p=t.e}
+        const pc=t.ph?(S.book[t.ph]&&!S.book[t.ph].ms?" ph phb":" ph"):"",pd=t.ph?` data-ph="${esc(t.ph)}"`:"";
+        e+=`<span class="t${cls}${pc}${selW===t.w?" sel":""}" tabindex="0" data-w="${esc(t.w)}" data-raw="${esc(raw)}"${pd}>${esc(raw)}</span>`}
+      else e+=`<span class="t${t.ph?" ph":""}" data-sayraw="${esc(raw)}">${esc(raw)}</span>`;p=t.e}
     e+=esc(A.text.slice(p,pe));
     const z=zh[pi];const zt=z?esc(z):(TR.busy?"正在翻译…":(lay==="en"?"":"（还没有翻译）"));
     h+=`<div class="pr"><div class="en" lang="en">${e}</div><div class="zh${z?"":" wait"}" lang="${T.lang}">${zt}</div>${sayBtn(A.text.slice(ps,pe).trim())}</div>`});
-  $("read").innerHTML=h;
+  $("read").innerHTML=h;if(HL)hlApply();
   const done=zh.filter(Boolean).length;
   $("trbar").innerHTML=TR.busy?`正在翻译… ${TR.n}/${A.paras.length} 段`:
     (TR.err?`<span>${esc(TR.err)}</span><button class="pill" id="trRetry">重新翻译</button><button class="pill" id="trManual">自己粘贴翻译</button>`:
@@ -657,6 +953,21 @@ const arSay=async(t,l,slowStep,R,slow)=>{t=String(t||"").trim();if(!t)return;
 const arGap=ms=>arLock?laPlay(silence(ms),1):sleep(ms);
 arShow();
 
+/* ---- 不息屏：用浏览器的“屏幕常亮”功能（Wake Lock） ---- */
+let wakeOn=!!readLS(KEY+":wake",false),WK=null;
+const wakeShow=()=>{document.querySelectorAll("[data-wake]").forEach(b=>b.setAttribute("aria-pressed",String((b.dataset.wake==="1")===wakeOn)));
+  $("wakeBtn").textContent=wakeOn?"☀ 不息屏：开":"☀ 不息屏：关";$("wakeBtn").setAttribute("aria-pressed",String(wakeOn))};
+const wakeGet=async()=>{if(!wakeOn)return true;if(!("wakeLock" in navigator))return false;if(document.visibilityState!=="visible")return true;
+  try{if(!WK||WK.released)WK=await navigator.wakeLock.request("screen");return true}catch(e){return false}};
+const wakeSet=async on=>{wakeOn=on;try{localStorage.setItem(KEY+":wake",JSON.stringify(on))}catch(e){}wakeShow();
+  if(!on){try{if(WK)await WK.release()}catch(e){}WK=null;toast("已关闭不息屏，屏幕会照常自动锁屏");return}
+  if(await wakeGet())toast("已打开不息屏：用这个程序时，屏幕不会自动锁屏");
+  else{wakeOn=false;try{localStorage.setItem(KEY+":wake","false")}catch(e){}wakeShow();
+    toast("这台手机的系统太旧，不能在网页里设置。请到 iPhone「设置 → 显示与亮度 → 自动锁定」改成「永不」",6000)}};
+// 切回这个程序时，重新打开（系统会在离开时自动取消）
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")wakeGet()});
+wakeShow();wakeGet();
+
 const arRun=async(me,run)=>{const live=()=>AR===me&&me.run===run&&!me.paused;
   for(;me.i<me.ws.length;me.i++,me.step=0){if(!live())return;const w=me.ws[me.i],v=S.book[w];if(!v)continue;me.cur=w;arShow();
     const el=document.querySelector(`#book .it[data-item="${CSS.escape(w)}"]`);if(el)el.scrollIntoView({block:"center",behavior:"smooth"});
@@ -749,10 +1060,14 @@ const refresh=()=>{
 };
 
 /* ---------- 单词卡 ---------- */
-const openSheet=(w,keep,quiet)=>{
-  selW=w;const r=DM.get(w);if(!r)return;const inb=S.book[w];const nw=isNew(w);
+const openSheet=(w,keep,quiet,ph)=>{
+  if(!keep)selPh=ph||null;ph=selPh;
+  selW=w;const r=DM.get(w);if(!r)return;const inb=S.book[w];const nw=isNew(w);const pb=ph&&S.book[ph];
   $("sheetIn").innerHTML=`<div class="hd">${sayBtn(w)}<div><span class="w" lang="en">${esc(w)}</span>${ipa(w)}${lvTag(w)}</div><button class="x" id="shx" aria-label="关闭">×</button></div>
   <div class="mean" style="margin:10px 0;font-size:17px">${esc(r[2])}</div>
+  ${ph?`<div class="phbox"><div class="hd2">${sayBtn(ph)}<span class="st" style="margin:0">这里是词组</span><b lang="en" style="font-size:18px">${esc(ph)}</b></div>
+   <div class="mean" style="margin:6px 0;font-size:17px">${esc(mean(ph))}</div>
+   <div class="acts"><button class="pill" data-add2="${esc(ph)}" aria-pressed="${!!pb}">${pb?"✓ 词组在单词本里（点击移除）":"＋ 把词组加入单词本"}</button></div></div>`:""}
   <div class="acts">
    <button class="pill" data-add2="${esc(w)}" aria-pressed="${!!inb}">${inb?"✓ 在单词本里（点击移除）":"＋ 加入单词本"}</button>
    ${inb?`<button class="pill" data-ms="${esc(w)}" aria-pressed="${!!inb.ms}">${inb.ms?"✓ 已记住":"标为已记住"}</button>`:""}
@@ -761,7 +1076,37 @@ const openSheet=(w,keep,quiet)=>{
   $("sheet").classList.add("open");
   if(!keep)document.querySelectorAll(".t.sel").forEach(e=>e.classList.remove("sel")),document.querySelectorAll(`.t[data-w="${CSS.escape(w)}"]`).forEach(e=>e.classList.add("sel"));
 };
-const closeSheet=()=>{selW=null;$("sheet").classList.remove("open");document.querySelectorAll(".t.sel").forEach(e=>e.classList.remove("sel"))};
+const closeSheet=()=>{selW=null;selPh=null;HL=null;hlClear();$("sheet").classList.remove("open");document.querySelectorAll(".t.sel").forEach(e=>e.classList.remove("sel"))};
+
+/* ---------- 点单词时，把翻译里对应的意思也高亮 ---------- */
+// 从词典释义里取出中文词：去掉 n. vt. 和 [计] 这类标记，按标点切开
+const zhTerms=s=>String(s||"").replace(/\[[^\]]*\]/g," ").replace(/\\[rn]/g," ").replace(/\b[a-z]+\.\s*/gi," ")
+  .split(/[，,；;、\/\s（）()…。：:“”"'「」《》！？!?]+/).map(x=>x.replace(/^[的地得]+|[的地得]+$/g,"")).filter(x=>/[぀-ヿ一-鿿]/.test(x));
+const TRC=new Map(); // 谷歌查到的译法（存在内存里，不重复查）
+const gTerms=async(w,tl)=>{const k=tl+"|"+w;if(TRC.has(k))return TRC.get(k);const out=[];
+  try{const j=await getJSON("https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl="+tl+"&dt=t&dt=bd&q="+encodeURIComponent(w),6000);
+    if(j&&j[0])out.push(j[0].map(x=>x&&x[0]||"").join("").replace(/[。．.]$/,""));
+    (j&&j[1]||[]).forEach(d=>(d[1]||[]).forEach(z=>out.push(z)))}catch(e){}
+  TRC.set(k,out);return out};
+const STOPC=new Set([..."的了是在有一不人和就也要这那个们我你他她它被把对从到上下中大小多少能会说"]);
+const hlClear=()=>document.querySelectorAll("#read .zh[data-o]").forEach(el=>{el.textContent=el.dataset.o;delete el.dataset.o});
+// 在一段翻译里标出这些词；完整的词找不到时，再用两个字的片段找
+const VAR={"帐":"账","着":"著","唯":"惟","于":"於","里":"裡"};const fold=s=>String(s).replace(/[帐着唯于里]/g,c=>VAR[c]); // 异体字当成一样
+const hlMark=(el,terms)=>{const o0=el.dataset.o!=null?el.dataset.o:(el.dataset.o=el.textContent),o=fold(o0);
+  const T=[...new Set(terms.map(t=>fold(String(t||"").trim())))].filter(t=>t&&(t.length>=2||!STOPC.has(t))).sort((a,b)=>b.length-a.length);
+  const find=L=>{const R=[];for(const t of L){let i=o.indexOf(t);while(i>=0){const e=i+t.length;if(!R.some(r=>i<r[1]&&e>r[0]))R.push([i,e]);i=o.indexOf(t,e)}}return R};
+  let R=find(T);
+  if(!R.length){const sub=new Set();T.forEach(t=>{if(t.length>=3)for(let i=0;i+2<=t.length;i++){const s=t.slice(i,i+2);if(![...s].some(c=>STOPC.has(c)))sub.add(s)}});R=find([...sub])}
+  R.sort((a,b)=>a[0]-b[0]);let h="",p=0;R.forEach(([s,e])=>{h+=esc(o0.slice(p,s))+`<mark class="zhl">${esc(o0.slice(s,e))}</mark>`;p=e});
+  el.innerHTML=h+esc(o0.slice(p));return R.length};
+const hlApply=async()=>{const H=HL;if(!H)return;hlClear();const el=document.querySelectorAll("#read .pr")[H.pi];const zh=el&&el.querySelector(".zh:not(.wait)");if(!zh)return;
+  const tl=TLS[tk()].code;
+  // 顺序：词组（词典）→ 词组（联网查）→ 单词（词典）→ 单词（联网查）；找到就停
+  const tries=[];if(H.ph)tries.push(async()=>zhTerms(mean(H.ph)),()=>gTerms(H.ph,tl));
+  tries.push(async()=>zhTerms(mean(H.w)),()=>gTerms(H.w,tl));
+  for(const f of tries){const t=await f();if(HL!==H)return;if(hlMark(zh,t))return}};
+const hlFrom=x=>{const pr=x.closest("#read .pr");if(!pr){HL=null;hlClear();return}
+  HL={pi:[...document.querySelectorAll("#read .pr")].indexOf(pr),w:x.dataset.w,ph:x.dataset.ph||null};hlApply()};
 
 /* ---------- 复习 ---------- */
 let RQ=null;
@@ -803,9 +1148,12 @@ const showTab=t=>{if(tab==="book"&&t!=="book"){bookY=scrollY;arStop()}
   window.scrollTo(0,t==="book"&&bookY!=null?bookY:0)};
 document.addEventListener("click",e=>{
   const g=s=>e.target.closest(s);let x;
+  if((x=g("[data-wake]")))return wakeSet(x.dataset.wake==="1");
+  if(g("#wakeBtn"))return wakeSet(!wakeOn);
+  if(wakeOn&&(!WK||WK.released))wakeGet(); // 有的手机要点一下才能重新打开
   if((x=g("[data-tab]")))return showTab(x.dataset.tab);
   if((x=g(".say")))return speak(x.dataset.say,x.dataset.l,x);
-  if((x=g(".t[data-w]"))){speak(x.dataset.raw||x.dataset.w,"en");return openSheet(x.dataset.w,false,true)}
+  if((x=g(".t[data-w]"))){speak(x.dataset.raw||x.dataset.w,"en");openSheet(x.dataset.w,false,true,x.dataset.ph);hlFrom(x);return}
   if((x=g(".t[data-sayraw]")))return speak(x.dataset.sayraw,"en");
   if((x=g("[data-lay]"))){S.lay=x.dataset.lay;save();renderRead();return}
   if((x=g("[data-auto]"))){S.auto=x.dataset.auto==="1";save();renderSet();if(S.auto)autoTr();return}
