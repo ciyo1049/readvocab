@@ -234,8 +234,8 @@ body:has(.fbar:not([hidden])) main{padding-bottom:90px}
     <button class="b2" id="arLockBtn" aria-pressed="false" title="用网上的发音音频朗读，锁屏后有可能继续读（需要联网）">🔒 锁屏模式</button>
     <button class="b2" id="wakeBtn" aria-pressed="false" title="打开后，用这个程序时屏幕不会自动变暗、锁屏">☀ 不息屏</button>
     <button class="b2" id="wlBtn" aria-pressed="false">添加现成词表</button>
-    <button class="b2" id="fList" aria-pressed="false" hidden>只看词表里的词</button>
   </div>
+  <div class="seg" id="srcBar" role="group" aria-label="单词的来源"></div>
   <div id="wlBox" hidden></div>
   <div id="bqBar"><input type="search" id="bq" placeholder="🔍 检索单词本（英文或中文都可以）" aria-label="检索单词本" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="b2" id="bqX" hidden>清除</button><span class="st" id="bqN"></span></div>
   <div class="seg" id="sortBar" role="group" aria-label="排序"><span class="st" style="margin:0;align-self:center">排序：</span>
@@ -684,7 +684,7 @@ const jaSay=t=>String(t||"").replace(/【[^】]*】|〔[^〕]*〕|［[^］]*］|
 const sayBtn=(t,l="en")=>`<button class="say" data-say="${esc(t)}" data-l="${l}" aria-label="朗读 ${esc(t)}">${ico}</button>`;
 // 现成词表里的词自带美式音标和中文（S.book[w].ipa / .zh），优先用词表的
 const ipa=w=>{const b=S.book[w];if(b&&b.ipa)return `<span class="ipa">${esc(b.ipa)}</span>`;const r=DM.get(w);return r&&r[1]?`<span class="ipa">/${esc(r[1])}/</span>`:""};
-const lvTag=w=>{const b=S.book[w];if(b&&b.list)return `<span class="lv">${esc((WL[b.list]||{}).tag||b.tag||"词表")}</span>`;const r=DM.get(w);if(r&&r[5]==="ph")return `<span class="lv">词组</span>`;return r&&r[3]?`<span class="lv">${LVNAME[r[3]]}</span>`:""};
+const lvTag=w=>{const b=S.book[w];if(b&&b.list)return `<span class="lv">${esc((WL[b.list]||{}).tag||b.tag||"导入")}</span>`;const r=DM.get(w);if(r&&r[5]==="ph")return `<span class="lv">词组</span>`;return r&&r[3]?`<span class="lv">${LVNAME[r[3]]}</span>`:""};
 const mean=w=>{const b=S.book[w];if(b&&b.ja)return b.ja;if(b&&b.zh)return b.zh;const r=DM.get(w);return r?r[2]:""};
 
 /* ---------- 现成词表 ---------- */
@@ -876,14 +876,15 @@ class2:{title:"老师讲过的词 · 第2课（12月14–16日）",tag:"课堂�
 ]}};
 // 例句里要加粗的那个词（require → requires，delete → Deleted）
 const rawIn=(ex,w)=>{const m=ex.match(new RegExp("\\b"+w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"[a-z]*","i"));return m?m[0]:w};
-const wlCount=id=>Object.values(S.book).filter(v=>v.list===id).length;
+const wlCount=id=>Object.values(S.book).filter(v=>v.list===id||(v.also||[]).includes(id)).length;
 const addList=id=>{const L=WL[id],now=Date.now();let n=0;
   // 第1个词的 added 最大，单词本按新到旧排列时正好从第1个开始
   L.words.forEach(([w,ip,zh,ex,exz],i)=>{const b=S.book[w];
-    if(b){if(!b.list){b.list=id;n++}return}
+    if(b){if(!b.list){b.list=id;n++}else if(b.list!==id&&!(b.also||[]).includes(id)){b.also=[...(b.also||[]),id];n++}return}
     S.book[w]={added:now-i,ms:false,sent:ex,raw:rawIn(ex,w),sentZh:exz,src:L.title,list:id,ipa:ip,zh};n++});
   save();refresh();toast(n?`已加入 ${n} 个词`:"这些词已经都在单词本里了")};
-const delList=id=>{for(const[w,v]of Object.entries(S.book))if(v.list===id){if(v.zh)delete S.book[w];else delete v.list}onlyList=false;save();refresh();toast("已从单词本移除这份词表")};
+const delList=id=>{for(const[w,v]of Object.entries(S.book)){if(v.also){v.also=v.also.filter(l=>l!==id);if(!v.also.length)delete v.also}
+    if(v.list===id){if(v.also&&v.also.length){v.list=v.also.shift();if(!v.also.length)delete v.also}else if(v.zh)delete S.book[w];else delete v.list}}save();refresh();toast("已从单词本移除这份词表")};
 let onlyList=false;
 const renderWL=()=>{$("wlBox").innerHTML=Object.entries(WL).map(([id,L])=>{const n=wlCount(id),N=L.words.length;
   return `<div class="wl"><h3>${esc(L.title)}</h3><p class="st">${esc(L.desc)}</p>
@@ -980,15 +981,40 @@ const renderList=()=>{
     <div class="acts"><button class="pill" data-known="${esc(x.w)}">我认识，不再标出</button></div></div>${sayBtn(x.w)}</div>`}).join("");
 };
 var bQ="";
+/* ---------- 单词本按来源分开：文章里的词 / 现成词表 / 导入的词（每一批导入分开） ---------- */
+// 一个词也可能同时属于两种（比如文章里加过，后来词表里又有）
+const impName=v=>String(v.src||"").replace(/\s*No\.?\s*\d+.*$/i,"").trim()||v.tag||"导入的词";
+const srcKeys=v=>{const k=new Set();[v.list,...(v.also||[])].forEach(l=>{if(l)k.add(WL[l]?"wl":"imp:"+l)});if(v.srcId||!v.list)k.add("art");return [...k]};
+var bSrc=readLS(KEY+":bsrc","all");
+const inSrc=v=>bSrc==="all"||srcKeys(v).includes(bSrc);
+const setSrc=s=>{bSrc=s;try{localStorage.setItem(KEY+":bsrc",JSON.stringify(s))}catch(e){}};
+const renderSrc=every=>{const n={all:every.length,art:0,wl:0},imp=new Map();
+  every.forEach(([,v])=>srcKeys(v).forEach(k=>{if(k.startsWith("imp:")){if(!imp.has(k))imp.set(k,{n:0,name:""});const x=imp.get(k);x.n++;
+    if(!x.name&&v.list===k.slice(4))x.name=impName(v)}else n[k]++})); // 名字只从这批自己的词里取
+  imp.forEach(x=>{if(!x.name)x.name="导入的词"});
+  const opts=[["all","全部"],["art","文章里的词"],["wl","现成词表"],...[...imp].map(([k,x])=>[k,"导入："+x.name])];
+  if(!opts.some(o=>o[0]===bSrc)||(bSrc!=="all"&&!(n[bSrc]||(imp.get(bSrc)||{}).n)))setSrc("all");
+  $("srcBar").hidden=every.length===0;
+  $("srcBar").innerHTML=`<span class="st" style="margin:0;align-self:center">来源：</span>`+opts.map(([k,t])=>{const c=k.startsWith("imp:")?imp.get(k).n:n[k];
+    return (k==="all"||c)?`<button class="b2" data-src="${esc(k)}" aria-pressed="${bSrc===k}">${esc(t)} ${c}</button>`:""}).join("")+
+    (bSrc.startsWith("imp:")?`<button class="pill" data-impdel="${esc(bSrc.slice(4))}">删除这批导入的词</button>`:"")};
+const delImp=id=>{for(const[w,v]of Object.entries(S.book)){
+    if(v.also){v.also=v.also.filter(l=>l!==id);if(!v.also.length)delete v.also}
+    if(v.list!==id)continue;
+    if(v.also&&v.also.length){v.list=v.also.shift();if(!v.also.length)delete v.also} // 还属于别的词表：留下
+    else if(v.srcId){["list","zh","ipa","src","tag"].forEach(k=>delete v[k])} // 文章里也加过的词，留下文章那一份
+    else delete S.book[w]}
+  setSrc("all");save();refresh();toast("已删除这批导入的词")};
 const renderBook=()=>{
-  const all=Object.entries(S.book);const done=all.filter(([,v])=>v.ms).length;
-  $("nBook").textContent=all.length?`(${all.length})`:"";
+  const every=Object.entries(S.book);
+  $("nBook").textContent=every.length?`(${every.length})`:"";
+  renderSrc(every);
+  const all=every.filter(([,v])=>inSrc(v));const done=all.filter(([,v])=>v.ms).length; // 只算当前来源里的词
   document.querySelectorAll("[data-f]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.f===filt)));
   document.querySelector('[data-f="todo"]').textContent=`还没记住 ${all.length-done}`;
   document.querySelector('[data-f="done"]').textContent=`已记住 ${done}`;
-  const hasL=all.some(([,v])=>v.list);if(!hasL)onlyList=false;$("fList").hidden=!hasL;$("fList").setAttribute("aria-pressed",String(onlyList));
   if(!$("wlBox").hidden)renderWL();
-  let ls=all.filter(([,v])=>(filt==="all"||(filt==="done"?v.ms:!v.ms))&&(!onlyList||v.list)).sort((a,b)=>b[1].added-a[1].added);
+  let ls=all.filter(([,v])=>(filt==="all"||(filt==="done"?v.ms:!v.ms))).sort((a,b)=>b[1].added-a[1].added);
   // 检索：英文看单词和例句，中文看释义和例句翻译
   const q=bQ.trim().toLowerCase();
   if(q)ls=ls.filter(([w,v])=>[w,mean(w),v.sent,v.sentZh,v.sentJa,v.jaNote].some(t=>t&&String(t).toLowerCase().includes(q)))
@@ -1001,7 +1027,7 @@ const renderBook=()=>{
     <div><span class="w" lang="en">${esc(w)}</span>${ipa(w)}${lvTag(w)}
     <div class="mean${quiz?" hide":""}" data-reveal>${esc(mean(w))}</div>${v.ja&&v.jaNote?`<div class="jnote${quiz?" hide":""}" lang="ja" data-reveal>${esc(v.jaNote)}</div>`:""}${v.sent?`<div class="sent" lang="en">${sentHTML(v.sent,v.raw||w)}</div>`:""}${(v.ja?v.sentJa:v.sentZh)?`<div class="sent zhs${quiz?" hide":""}"${v.ja?' lang="ja"':""} data-reveal>${esc(v.ja?v.sentJa:v.sentZh)}</div>`:""}
     <div class="acts"><button class="pill" data-ms="${esc(w)}" aria-pressed="${!!v.ms}">${v.ms?"✓ 已记住":"标为已记住"}</button><button class="pill" data-del="${esc(w)}">从单词本删除</button></div></div>
-    <div class="rc"><button class="say" data-say="${esc(v.ja?jaSay(v.ja):mean(w).replace(/[a-z]+\.\s*|\//g,""))}" data-l="${v.ja?"ja":"zh"}" aria-label="${v.ja?"日本語で読む":"读中文"}">${ico}</button>${artOf(v)?`<button class="goArt" data-goart="${esc(w)}" aria-label="跳到原文" title="跳到这句话所在的文章">原文</button>`:""}</div></div>`;
+    <div class="rc">${v.sent?`<button class="say" data-say="${esc(v.sent)}" data-l="en" aria-label="读例句" title="读例句">${ico}</button>`:`<button class="say" data-say="${esc(v.ja?jaSay(v.ja):mean(w).replace(/[a-z]+\.\s*|\//g,""))}" data-l="${v.ja?"ja":"zh"}" aria-label="${v.ja?"日本語で読む":"读中文"}">${ico}</button>`}${artOf(v)?`<button class="goArt" data-goart="${esc(w)}" aria-label="跳到原文" title="跳到这句话所在的文章">原文</button>`:""}</div></div>`;
   let body="";
   if(bSort==="cat"){const G=new Map();ls.forEach(e=>{const c=catOf(e[0]);if(!G.has(c))G.set(c,[]);G.get(c).push(e)});
     const order=[...new Set([...CATS.map(c=>c[0]),...POSCAT.map(c=>c[1]),"其他"])];
@@ -1266,8 +1292,9 @@ const hlFrom=x=>{const pr=x.closest("#read .pr"),it=x.closest(".it"),zs=it&&it.q
 /* ---------- 复习 ---------- */
 let RQ=null;
 const startReview=()=>{arStop();
-  let ws=Object.entries(S.book).filter(([,v])=>!v.ms).map(([w])=>w);
-  if(!ws.length)ws=Object.keys(S.book);
+  const pool=Object.entries(S.book).filter(([,v])=>inSrc(v)); // 只复习当前来源的词
+  let ws=pool.filter(([,v])=>!v.ms).map(([w])=>w);
+  if(!ws.length)ws=pool.map(([w])=>w);
   if(!ws.length){toast("单词本是空的");return}
   for(let i=ws.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[ws[i],ws[j]]=[ws[j],ws[i]]}
   RQ={ws:ws.slice(0,10),i:0,ok:0,show:false};$("book").hidden=true;$("rev").hidden=false;drawRev();
@@ -1447,9 +1474,11 @@ $("addAll").onclick=()=>{const ws=newWords();ws.forEach(x=>{if(!S.book[x.w]){con
 $("quiz").onclick=()=>{quiz=!quiz;$("quiz").setAttribute("aria-pressed",String(quiz));renderBook()};
 $("review").onclick=startReview;
 $("wlBtn").onclick=()=>{const b=$("wlBox"),on=b.hidden;b.hidden=!on;$("wlBtn").setAttribute("aria-pressed",String(on));if(on)renderWL()};
-$("fList").onclick=()=>{onlyList=!onlyList;renderBook()};
+$("srcBar").addEventListener("click",e=>{const b=e.target.closest("[data-src]"),d=e.target.closest("[data-impdel]");
+  if(b){setSrc(b.dataset.src);arStop();renderBook();return}
+  if(d&&confirm("这批导入的词和它们的「已记住」记录都会从单词本删除（文章里加过的词会留下）。确定吗？"))delImp(d.dataset.impdel)});
 $("wlBox").addEventListener("click",e=>{const a=e.target.closest("[data-wladd]"),d=e.target.closest("[data-wldel]");
-  if(a){addList(a.dataset.wladd);onlyList=true;$("wlBox").hidden=true;$("wlBtn").setAttribute("aria-pressed","false");renderBook();window.scrollTo(0,0)}
+  if(a){addList(a.dataset.wladd);setSrc("wl");$("wlBox").hidden=true;$("wlBtn").setAttribute("aria-pressed","false");renderBook();window.scrollTo(0,0)}
   if(d&&confirm("移除后，这份词表里的词和它们的「已记住」记录都会从单词本删除。确定吗？"))delList(d.dataset.wldel)});
 
 /* ---------- 备份 ---------- */
@@ -1459,7 +1488,11 @@ $("exp").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjec
 $("expCopy").onclick=async()=>{try{await navigator.clipboard.writeText(dump());toast("备份文字已复制，可以发到另一台设备")}catch(e){$("impTxt").value=dump();$("impTxt").select();toast("请手动复制下面框里的文字")}};
 const mergeData=d=>{
   S.level=S.level||d.level||0;Object.assign(S.known,d.known||{});Object.assign(S.forced,d.forced||{});
-  for(const[w,v]of Object.entries(d.book||{}))if((DM.has(w)||(v&&(v.zh||v.ja)))&&(!S.book[w]||(v.added||0)>(S.book[w].added||0)||v.ms)){const L=S.book[w];S.book[w]=Object.assign({},L,v,{ms:!!((L&&L.ms)||v.ms),added:Math.min((L&&L.added)||v.added||Date.now(),v.added||Date.now())})}
+  // 已经有、而且比较新的词不覆盖，但也算进这批导入里
+  for(const[w,v]of Object.entries(d.book||{})){const L=S.book[w];if(L&&v&&v.list&&L.list!==v.list&&!(L.also||[]).includes(v.list))L.also=[...(L.also||[]),v.list]}
+  for(const[w,v]of Object.entries(d.book||{}))if((DM.has(w)||(v&&(v.zh||v.ja)))&&(!S.book[w]||(v.added||0)>(S.book[w].added||0)||v.ms)){const L=S.book[w];S.book[w]=Object.assign({},L,v,{ms:!!((L&&L.ms)||v.ms),added:Math.min((L&&L.added)||v.added||Date.now(),v.added||Date.now())});
+    // 原来已经属于别的词表的词，导入后两边都算（不会从原来的词表里消失）
+    const al=[...new Set([...((L&&L.also)||[]),...(v.also||[]),...(L&&L.list&&L.list!==v.list?[L.list]:[])])].filter(l=>l&&l!==S.book[w].list);if(al.length)S.book[w].also=al}
   (d.arts||[]).forEach(a=>{if(!a||!a.text)return;const m=S.arts.find(x=>x.text===a.text);if(!m)S.arts.push(a);else for(const kk of["zh","ja"])if(!(m[kk]&&m[kk].some(Boolean))&&a[kk]){m[kk]=a[kk];m[kk+"Src"]=a[kk+"Src"]}});S.arts.sort((a,b)=>b.at-a.at);S.arts=S.arts.slice(0,30);
   save();refresh()};
 const importData=txt=>{try{const o=JSON.parse(txt);const d=o.data||o;if(!d||typeof d!=="object"||!d.book)throw 0;mergeData(d);toast("导入成功，已和现有数据合并")}catch(e){toast("导入失败：这不是有效的备份")}};
