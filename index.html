@@ -75,7 +75,8 @@ body:has(#sheet.open) main{padding-bottom:65vh}
 .ipa{color:var(--sub);font-size:14px;margin-left:6px;font-family:"Lucida Sans Unicode","Segoe UI","Noto Sans",sans-serif}
 .lv{display:inline-block;font-size:12px;padding:0 6px;border-radius:6px;background:var(--line);color:var(--sub);margin-left:6px;vertical-align:2px}
 .mean{font-size:15px}
-.mean.hide,.zhs.hide{color:transparent;background:var(--line);border-radius:6px;cursor:pointer;user-select:none}
+.jnote{font-size:13px;color:var(--sub);white-space:pre-line;margin:4px 0;line-height:1.6}
+.mean.hide,.zhs.hide,.jnote.hide{color:transparent;background:var(--line);border-radius:6px;cursor:pointer;user-select:none}
 .wl{display:grid;gap:10px;padding:14px;border:2px solid var(--acc);border-radius:14px;margin-bottom:12px;background:var(--card)}
 .wl h3{margin:0;font-size:18px}
 .wl p{margin:0}
@@ -673,16 +674,18 @@ const newWords=()=>A?[...A.words.values()].filter(x=>isNew(x.w)&&!(S.book[x.w]&&
 /* ---------- 朗读 ---------- */
 const syn=window.speechSynthesis;let voices=[];
 const lv=()=>{try{voices=syn.getVoices()}catch(e){}};if(syn){lv();syn.onvoiceschanged=lv}
-const voiceFor=l=>{const p=l==="en"?/^en[-_]US/i:/^zh[-_](CN|Hans)/i,q=l==="en"?/^en/i:/^zh/i;return voices.find(v=>p.test(v.lang))||voices.find(v=>q.test(v.lang))};
+const LANGS={en:"en-US",zh:"zh-CN",ja:"ja-JP"};const voiceFor=l=>{const p=l==="en"?/^en[-_]US/i:l==="ja"?/^ja/i:/^zh[-_](CN|Hans)/i,q=l==="en"?/^en/i:l==="ja"?/^ja/i:/^zh/i;return voices.find(v=>p.test(v.lang))||voices.find(v=>q.test(v.lang))};
 const speak=(text,lang,btn)=>{if(!syn){toast("这个浏览器不支持朗读");return}if(AR)arPause();try{syn.cancel();document.querySelectorAll(".say.playing").forEach(b=>b.classList.remove("playing"));
-  const u=new SpeechSynthesisUtterance(text);u.lang=lang==="en"?"en-US":"zh-CN";const v=voiceFor(lang);if(v)u.voice=v;u.rate=S.rate||1;
+  const u=new SpeechSynthesisUtterance(text);u.lang=LANGS[lang]||"zh-CN";const v=voiceFor(lang);if(v)u.voice=v;u.rate=S.rate||1;
   if(btn){u.onstart=()=>btn.classList.add("playing");u.onend=u.onerror=()=>btn.classList.remove("playing")}syn.speak(u)}catch(e){toast("朗读失败")}};
 const ico='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>';
+// 日语意思读出来时，去掉〔動〕这类词性标记和括号里的补充
+const jaSay=t=>String(t||"").replace(/【[^】]*】|〔[^〕]*〕|［[^］]*］|\([^)]*\)|（[^）]*）/g,"").replace(/[；;]/g,"、").replace(/\s+/g," ").trim();
 const sayBtn=(t,l="en")=>`<button class="say" data-say="${esc(t)}" data-l="${l}" aria-label="朗读 ${esc(t)}">${ico}</button>`;
 // 现成词表里的词自带美式音标和中文（S.book[w].ipa / .zh），优先用词表的
 const ipa=w=>{const b=S.book[w];if(b&&b.ipa)return `<span class="ipa">${esc(b.ipa)}</span>`;const r=DM.get(w);return r&&r[1]?`<span class="ipa">/${esc(r[1])}/</span>`:""};
-const lvTag=w=>{const b=S.book[w];if(b&&b.list)return `<span class="lv">${esc((WL[b.list]||{}).tag||"词表")}</span>`;const r=DM.get(w);if(r&&r[5]==="ph")return `<span class="lv">词组</span>`;return r&&r[3]?`<span class="lv">${LVNAME[r[3]]}</span>`:""};
-const mean=w=>{const b=S.book[w];if(b&&b.zh)return b.zh;const r=DM.get(w);return r?r[2]:""};
+const lvTag=w=>{const b=S.book[w];if(b&&b.list)return `<span class="lv">${esc((WL[b.list]||{}).tag||b.tag||"词表")}</span>`;const r=DM.get(w);if(r&&r[5]==="ph")return `<span class="lv">词组</span>`;return r&&r[3]?`<span class="lv">${LVNAME[r[3]]}</span>`:""};
+const mean=w=>{const b=S.book[w];if(b&&b.ja)return b.ja;if(b&&b.zh)return b.zh;const r=DM.get(w);return r?r[2]:""};
 
 /* ---------- 现成词表 ---------- */
 // 每个词：[单词, 美式音标, 中文, 例句, 例句中文]
@@ -988,7 +991,7 @@ const renderBook=()=>{
   let ls=all.filter(([,v])=>(filt==="all"||(filt==="done"?v.ms:!v.ms))&&(!onlyList||v.list)).sort((a,b)=>b[1].added-a[1].added);
   // 检索：英文看单词和例句，中文看释义和例句翻译
   const q=bQ.trim().toLowerCase();
-  if(q)ls=ls.filter(([w,v])=>[w,mean(w),v.sent,v.sentZh].some(t=>t&&String(t).toLowerCase().includes(q)))
+  if(q)ls=ls.filter(([w,v])=>[w,mean(w),v.sent,v.sentZh,v.sentJa,v.jaNote].some(t=>t&&String(t).toLowerCase().includes(q)))
     .sort((a,b)=>(b[0].toLowerCase().startsWith(q)?2:b[0].toLowerCase().includes(q)?1:0)-(a[0].toLowerCase().startsWith(q)?2:a[0].toLowerCase().includes(q)?1:0));
   $("bqX").hidden=!q;$("bqN").textContent=q?`找到 ${ls.length} 个`:"";
   const pn=PK.size;[...PK].forEach(w=>{if(!S.book[w])PK.delete(w)});if(PK.size!==pn)savePK();pkCount();if(showTbl)renderTbl();
@@ -996,9 +999,9 @@ const renderBook=()=>{
   if(bSort!=="time"&&!q)ls.sort((a,b)=>a[0].localeCompare(b[0]));
   const one=([w,v])=>`<div class="it${PK.has(w)?" in":""}${v.ms?" ms":""}${AR&&AR.cur===w?" reading":""}" data-item="${esc(w)}"><div class="lc"><label class="pick" title="选中后可导出表格"><input type="checkbox" data-pk="${esc(w)}" ${PK.has(w)?"checked":""} aria-label="选中 ${esc(w)}"></label>${sayBtn(w)}</div>
     <div><span class="w" lang="en">${esc(w)}</span>${ipa(w)}${lvTag(w)}
-    <div class="mean${quiz?" hide":""}" data-reveal>${esc(mean(w))}</div>${v.sent?`<div class="sent" lang="en">${sentHTML(v.sent,v.raw||w)}</div>`:""}${v.sentZh?`<div class="sent zhs${quiz?" hide":""}" data-reveal>${esc(v.sentZh)}</div>`:""}
+    <div class="mean${quiz?" hide":""}" data-reveal>${esc(mean(w))}</div>${v.ja&&v.jaNote?`<div class="jnote${quiz?" hide":""}" lang="ja" data-reveal>${esc(v.jaNote)}</div>`:""}${v.sent?`<div class="sent" lang="en">${sentHTML(v.sent,v.raw||w)}</div>`:""}${(v.ja?v.sentJa:v.sentZh)?`<div class="sent zhs${quiz?" hide":""}"${v.ja?' lang="ja"':""} data-reveal>${esc(v.ja?v.sentJa:v.sentZh)}</div>`:""}
     <div class="acts"><button class="pill" data-ms="${esc(w)}" aria-pressed="${!!v.ms}">${v.ms?"✓ 已记住":"标为已记住"}</button><button class="pill" data-del="${esc(w)}">从单词本删除</button></div></div>
-    <div class="rc"><button class="say" data-say="${esc(mean(w).replace(/[a-z]+\.\s*|\//g,""))}" data-l="zh" aria-label="读中文">${ico}</button>${artOf(v)?`<button class="goArt" data-goart="${esc(w)}" aria-label="跳到原文" title="跳到这句话所在的文章">原文</button>`:""}</div></div>`;
+    <div class="rc"><button class="say" data-say="${esc(v.ja?jaSay(v.ja):mean(w).replace(/[a-z]+\.\s*|\//g,""))}" data-l="${v.ja?"ja":"zh"}" aria-label="${v.ja?"日本語で読む":"读中文"}">${ico}</button>${artOf(v)?`<button class="goArt" data-goart="${esc(w)}" aria-label="跳到原文" title="跳到这句话所在的文章">原文</button>`:""}</div></div>`;
   let body="";
   if(bSort==="cat"){const G=new Map();ls.forEach(e=>{const c=catOf(e[0]);if(!G.has(c))G.set(c,[]);G.get(c).push(e)});
     const order=[...new Set([...CATS.map(c=>c[0]),...POSCAT.map(c=>c[1]),"其他"])];
@@ -1035,7 +1038,7 @@ const catOf=w=>{const m=String(mean(w)).replace(/\\[rn]/g,"\n"),first=m.split(/[
 let AR=null;
 const say1=(text,lang,rate)=>new Promise(ok=>{text=String(text||"").trim();if(!syn||!text)return ok();let done=false,t=0;
   const f=()=>{if(!done){done=true;clearTimeout(t);ok()}};
-  try{const u=new SpeechSynthesisUtterance(text);u.lang=lang==="en"?"en-US":"zh-CN";const v=voiceFor(lang);if(v)u.voice=v;u.rate=rate;
+  try{const u=new SpeechSynthesisUtterance(text);u.lang=LANGS[lang]||"zh-CN";const v=voiceFor(lang);if(v)u.voice=v;u.rate=rate;
     u.onend=u.onerror=f;t=setTimeout(f,3000+text.length*(lang==="en"?160:320)/rate);syn.speak(u)}catch(e){f()}});
 // AR={ws:单词顺序, i:第几个词, step:这个词读到第几步, paused:是否暂停, run:每次开始/继续都加 1，用来让旧的朗读停下}
 let arSlow=readLS(KEY+":arslow",0.45); // 慢速 = 正常语速 × arSlow
@@ -1067,7 +1070,7 @@ let arErr=0;const SIL={};
 const silence=ms=>{if(SIL[ms])return SIL[ms];const sr=8000,n=Math.round(sr*ms/1000),b=new ArrayBuffer(44+n),v=new DataView(b),s=(o,t)=>[...t].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
   s(0,"RIFF");v.setUint32(4,36+n,true);s(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr,true);v.setUint16(32,1,true);v.setUint16(34,8,true);s(36,"data");v.setUint32(40,n,true);
   new Uint8Array(b,44).fill(128);return SIL[ms]=URL.createObjectURL(new Blob([b],{type:"audio/wav"}))};
-const ttsUrl=(t,lang,slow)=>`https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl=${lang==="en"?"en-US":"zh-CN"}${slow?"&ttsspeed=0.3":""}&q=${encodeURIComponent(String(t).slice(0,190))}`;
+const ttsUrl=(t,lang,slow)=>`https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl=${lang==="en"?"en-US":lang==="ja"?"ja":"zh-CN"}${slow?"&ttsspeed=0.3":""}&q=${encodeURIComponent(String(t).slice(0,190))}`;
 const laPlay=(src,rate)=>new Promise(ok=>{const a=laEl();let t=0;laEnd=()=>{clearTimeout(t);ok()};a.src=src;a.playbackRate=rate||1;
   t=setTimeout(()=>{const e=laEnd;laEnd=null;if(e)e()},30000);const p=a.play();if(p&&p.catch)p.catch(()=>{arErr++;const e=laEnd;laEnd=null;if(e)e()})});
 const laStop=()=>{if(LA){try{LA.pause()}catch(e){}}const e=laEnd;laEnd=null;if(e)e()};
@@ -1102,7 +1105,9 @@ const arRun=async(me,run)=>{const live=()=>AR===me&&me.run===run&&!me.paused;
     const R=S.rate||1,slow=Math.max(.2,R*arSlow);
     const zh=mean(w).replace(/\\[rn]|[\r\n]+/g,"；").replace(/[a-z]+\.\s*|\//g,"");
     // [文字, 语言, 是否慢速, 读完后停多久(毫秒)]
-    const steps=[[w,"en",0,900],[w,"en",1,900],[w,"en",1,900],[zh,"zh",0,900],[v.sent,"en",0,1000],[v.sent,"en",1,2000]];
+    // 日语词条：单词正常→慢速→日语意思→单词再读一遍→例句正常→例句慢速→例句的日语翻译
+    const steps=v.ja?[[w,"en",0,900],[w,"en",1,900],[jaSay(v.ja),"ja",0,900],[w,"en",0,1000],[v.sent,"en",0,1000],[v.sent,"en",1,1200],[v.sentJa,"ja",0,2000]]
+      :[[w,"en",0,900],[w,"en",1,900],[w,"en",1,900],[zh,"zh",0,900],[v.sent,"en",0,1000],[v.sent,"en",1,2000]];
     if(arLock)arMedia(w);
     for(;me.step<steps.length;me.step++){const[t,l,sl,gap]=steps[me.step];if(!live())return;await arSay(t,l,sl,R,slow);if(!live())return;
       if(arLock&&arErr>=3){AR=null;arShow();toast("网络发音放不出来，请检查网络，或关掉「锁屏模式」");return}
@@ -1454,7 +1459,7 @@ $("exp").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjec
 $("expCopy").onclick=async()=>{try{await navigator.clipboard.writeText(dump());toast("备份文字已复制，可以发到另一台设备")}catch(e){$("impTxt").value=dump();$("impTxt").select();toast("请手动复制下面框里的文字")}};
 const mergeData=d=>{
   S.level=S.level||d.level||0;Object.assign(S.known,d.known||{});Object.assign(S.forced,d.forced||{});
-  for(const[w,v]of Object.entries(d.book||{}))if((DM.has(w)||(v&&v.zh))&&(!S.book[w]||(v.added||0)>(S.book[w].added||0)||v.ms)){const L=S.book[w];S.book[w]=Object.assign({},L,v,{ms:!!((L&&L.ms)||v.ms),added:Math.min((L&&L.added)||v.added||Date.now(),v.added||Date.now())})}
+  for(const[w,v]of Object.entries(d.book||{}))if((DM.has(w)||(v&&(v.zh||v.ja)))&&(!S.book[w]||(v.added||0)>(S.book[w].added||0)||v.ms)){const L=S.book[w];S.book[w]=Object.assign({},L,v,{ms:!!((L&&L.ms)||v.ms),added:Math.min((L&&L.added)||v.added||Date.now(),v.added||Date.now())})}
   (d.arts||[]).forEach(a=>{if(!a||!a.text)return;const m=S.arts.find(x=>x.text===a.text);if(!m)S.arts.push(a);else for(const kk of["zh","ja"])if(!(m[kk]&&m[kk].some(Boolean))&&a[kk]){m[kk]=a[kk];m[kk+"Src"]=a[kk+"Src"]}});S.arts.sort((a,b)=>b.at-a.at);S.arts=S.arts.slice(0,30);
   save();refresh()};
 const importData=txt=>{try{const o=JSON.parse(txt);const d=o.data||o;if(!d||typeof d!=="object"||!d.book)throw 0;mergeData(d);toast("导入成功，已和现有数据合并")}catch(e){toast("导入失败：这不是有效的备份")}};
