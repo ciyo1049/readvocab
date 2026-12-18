@@ -948,6 +948,29 @@ const translate=async()=>{const art=curArt();if(!art||!A||TR.busy)return;
   if(errs.length)TR.err=(navigator.onLine===false?"没有联网，暂时不能自动翻译。":"自动翻译失败了。")+"（"+errs.join("；")+"）";
   save();TR.busy=false;renderRead()};
 const autoTr=()=>{const art=curArt(),k=tk();if(S.auto!==false&&art&&!(art[k]&&art[k].filter(Boolean).length))translate()};
+/* ---------- 例句翻译：文章里加的词、单词榜里的例句，自动翻一句（存起来，下次不用再联网） ---------- */
+const SK="sentZh",STL="zh-CN"; // 存到哪个栏位、翻成什么语言
+let STR=readLS(KEY+":str",{});const STRbad=new Set();
+const strSave=()=>{const ks=Object.keys(STR);if(ks.length>3000)ks.slice(0,ks.length-3000).forEach(k=>delete STR[k]);try{localStorage.setItem(KEY+":str",JSON.stringify(STR))}catch(e){}};
+const sKey=t=>String(t||"").trim();
+let stQ=[],stBusy=false;
+// 翻一句：先查存过的，没有再问谷歌（不行就用 MyMemory）
+const trSent=async t=>{const k=sKey(t);if(STR[k])return STR[k];if(STRbad.has(k))return "";
+  for(const eng of ["google","mymemory"]){try{const z=(await ENG[eng].fn(k,STL)).trim();if(z){STR[k]=z;strSave();return z}}catch(e){}}
+  STRbad.add(k);return ""};
+// 排队一句一句翻；翻好一句就把它填进画面
+const stFill=(t,z)=>{document.querySelectorAll(".zhs[data-st]").forEach(el=>{if(el.dataset.st===t){el.textContent=z;el.hidden=false}})};
+const stRun=async()=>{if(stBusy)return;stBusy=true;let changed=false;
+  while(stQ.length){const t=stQ.shift();const z=await trSent(t);if(!z)continue;stFill(t,z);
+    for(const v of Object.values(S.book))if(v.sent&&!v[SK]&&!v.ja&&sKey(v.sent)===t){v[SK]=z;changed=true}
+    await sleep(150)}
+  stBusy=false;if(changed)save()};
+const stNeed=list=>{if(S.auto===false||navigator.onLine===false)return;
+  list.forEach(t=>{t=sKey(t);if(t&&!STR[t]&&!STRbad.has(t)&&!stQ.includes(t))stQ.push(t)});stRun()};
+// 单词本里有例句、没有翻译的词（主要是从文章加的词）：有存过的翻译就直接用，没有的去翻
+const bookSentTr=()=>{let ch=false;const need=[];
+  for(const v of Object.values(S.book)){if(!v.sent||v[SK]||v.ja)continue;const k=sKey(v.sent);if(STR[k]){v[SK]=STR[k];ch=true;stFill(k,STR[k])}else need.push(k)}
+  if(ch)save();stNeed(need.slice(0,40))};
 
 /* ---------- 渲染 ---------- */
 let tab="read",sortHard=false,filt="todo",quiz=false,selW=null;
@@ -988,7 +1011,9 @@ const renderList=()=>{
     return `<div class="it${inb?" in":""}"><label class="pick" title="加入单词本"><input type="checkbox" data-add="${esc(x.w)}" ${inb?"checked":""} aria-label="把 ${esc(x.w)} 加入单词本"></label>
     <div><span class="w" lang="en">${esc(x.w)}</span>${ipa(x.w)}${lvTag(x.w)}${x.count>1?`<span class="lv">出现 ${x.count} 次</span>`:""}
     <div class="mean">${esc(mean(x.w))}</div><div class="sent" lang="en">${sentHTML(st.t,st.raw)}</div>
+    <div class="sent zhs" data-st="${esc(sKey(st.t))}"${STR[sKey(st.t)]?"":" hidden"}>${esc(STR[sKey(st.t)]||"")}</div>
     <div class="acts"><button class="pill" data-known="${esc(x.w)}">我认识，不再标出</button></div></div>${sayBtn(x.w)}</div>`}).join("");
+  stNeed(ws.map(x=>sentOf(x.si,x.raw).t));
 };
 var bQ="";
 /* ---------- 单词本按来源分开：文章里的词 / 现成词表 / 导入的词（每一批导入分开） ---------- */
@@ -1047,7 +1072,7 @@ const renderBook=()=>{
   if(bSort!=="time"&&!q)ls.sort((a,b)=>a[0].localeCompare(b[0]));
   const one=([w,v])=>`<div class="it${PK.has(w)?" in":""}${v.ms?" ms":""}${AR&&AR.cur===w?" reading":""}" data-item="${esc(w)}"><div class="lc"><label class="pick" title="选中后可导出表格"><input type="checkbox" data-pk="${esc(w)}" ${PK.has(w)?"checked":""} aria-label="选中 ${esc(w)}"></label>${sayBtn(w)}</div>
     <div><span class="w" lang="en">${esc(w)}</span>${ipa(w)}${lvTag(w)}
-    <div class="mean${quiz?" hide":""}" data-reveal>${esc(mean(w))}</div>${v.ja&&v.jaNote?`<div class="jnote${quiz?" hide":""}" lang="ja" data-reveal>${esc(v.jaNote)}</div>`:""}${v.sent?`<div class="sent" lang="en">${sentHTML(v.sent,v.raw||w)}</div>`:""}${(v.ja?v.sentJa:v.sentZh)?`<div class="sent zhs${quiz?" hide":""}"${v.ja?' lang="ja"':""} data-reveal>${esc(v.ja?v.sentJa:v.sentZh)}</div>`:""}
+    <div class="mean${quiz?" hide":""}" data-reveal>${esc(mean(w))}</div>${v.ja&&v.jaNote?`<div class="jnote${quiz?" hide":""}" lang="ja" data-reveal>${esc(v.jaNote)}</div>`:""}${v.sent?`<div class="sent" lang="en">${sentHTML(v.sent,v.raw||w)}</div>`:""}${(v.ja?v.sentJa:v.sentZh)?`<div class="sent zhs${quiz?" hide":""}"${v.ja?' lang="ja"':""} data-reveal>${esc(v.ja?v.sentJa:v.sentZh)}</div>`:""}${!(v.ja?v.sentJa:v.sentZh)&&v.sent&&!v.ja?`<div class="sent zhs${quiz?" hide":""}" data-reveal data-st="${esc(sKey(v.sent))}" hidden></div>`:""}
     <div class="acts"><button class="pill" data-ms="${esc(w)}" aria-pressed="${!!v.ms}">${v.ms?"✓ 已记住":"标为已记住"}</button><button class="pill" data-del="${esc(w)}">从单词本删除</button></div></div>
     <div class="rc">${v.sent?`<button class="say" data-say="${esc(v.sent)}" data-l="en" aria-label="读例句" title="读例句">${ico}</button>`:`<button class="say" data-say="${esc(v.ja?jaSay(v.ja):mean(w).replace(/[a-z]+\.\s*|\//g,""))}" data-l="${v.ja?"ja":"zh"}" aria-label="${v.ja?"日本語で読む":"读中文"}">${ico}</button>`}${artOf(v)?`<button class="goArt" data-goart="${esc(w)}" aria-label="跳到原文" title="跳到这句话所在的文章">原文</button>`:""}</div></div>`;
   let body="";
@@ -1057,6 +1082,7 @@ const renderBook=()=>{
   else body=ls.map(one).join("");
   $("book").innerHTML=ls.length?body
     :`<div class="empty">${q?`没有找到「${esc(bQ.trim())}」。`:all.length?"这里没有单词。":"单词本还是空的。在单词榜里勾选单词，或者在文章里点一个词再点「加入单词本」。也可以点上面的「添加现成词表」。"}</div>`;
+  bookSentTr();
 };
 /* ---------- 单词本排序：添加时间 / 字母 / 按类别 ---------- */
 let bSort=readLS(KEY+":bs","time");
