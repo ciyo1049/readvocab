@@ -1,4 +1,4 @@
-const V="readvocab-v27";
+const V="readvocab-v28";
 const FILES=["./","index.html","dict.js","manifest.webmanifest","firebase-config.js","icon-192.png","icon-512.png"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 // 同一个网站下还有日文版（readvocab-ja-…），所以只删中文版自己的旧缓存
