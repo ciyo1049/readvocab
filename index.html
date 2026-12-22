@@ -160,6 +160,36 @@ body:has(.fbar:not([hidden])) main{padding-bottom:90px}
 #cropCv{max-width:calc(100vw - 44px);max-height:62vh;touch-action:none;cursor:crosshair}
 #cropBox{position:absolute;border:3px solid var(--acc);background:rgba(255,140,0,.15);pointer-events:none;display:none}
 .cropIn .btns{margin:10px 0 0;justify-content:center}
+/* 手写笔记：平板和电脑上固定换行宽度，再整体缩放，笔记才不会错位 */
+body.wide main{max-width:1400px;padding-left:max(2vw,10px);padding-right:max(2vw,10px)}
+#noteWrap.fixed{overflow:visible;position:relative}
+#noteWrap.fixed>.paras{width:1000px;transform-origin:0 0}
+#noteWrap.fixed>.paras:not(.lay-lr){width:690px}
+.fixed .pr{padding:12px 14px 22px;gap:6px 22px}
+.fixed .pr .en{width:610px;font-size:19px;line-height:2.6;padding-right:0;-webkit-text-size-adjust:none;text-size-adjust:none}
+.fixed .lay-lr .pr{grid-template-columns:610px minmax(0,1fr)}
+.fixed .lay-lr .pr .zh{font-size:16px;line-height:2;padding-left:16px}
+/* 高亮不能改变文字宽度（否则换行会变） */
+.fixed .pr .t.nw,.fixed .pr .t.bk{font-weight:inherit;padding:0;-webkit-text-stroke:.35px currentColor}
+.fixed .pr .t.nw{box-shadow:0 0 0 2px var(--hl)}
+.fixed .pr .t.bk{box-shadow:0 0 0 2px var(--hlOn)}
+.fixed .pr mark.zhl{font-weight:inherit;padding:0}
+.ink{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+body.noteOn #noteWrap,body.noteOn #noteWrap *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#rotHint{display:none}
+@media(orientation:portrait){body.wide #rotHint{display:block}}
+#noteFab{position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:15;min-height:48px;padding:0 18px;border-radius:999px;border:0;background:var(--ink);color:var(--bg);box-shadow:0 6px 20px rgba(0,0,0,.3);cursor:pointer}
+#noteBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));z-index:16;width:max-content;max-width:calc(100vw - 16px);display:flex;flex-wrap:wrap;justify-content:center;gap:8px;align-items:center;padding:8px 14px;border-radius:24px;background:var(--card);border:1px solid var(--line);box-shadow:0 6px 24px rgba(0,0,0,.3);font-size:14px;-webkit-user-select:none;user-select:none}
+#noteBar button{min-height:40px;min-width:44px;padding:0 11px;border-radius:999px;border:1px solid var(--line);background:var(--bg);cursor:pointer}
+#noteBar button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#noteBar button:disabled{opacity:.35}
+#noteBar .sw{width:34px;min-width:34px;min-height:34px;padding:0;border:3px solid var(--bg);box-shadow:0 0 0 1px var(--line)}
+#noteBar .sw[aria-pressed=true]{box-shadow:0 0 0 3px var(--acc)}
+#noteBar input[type=color]{width:42px;height:36px;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+#noteBar input[type=color].on{box-shadow:0 0 0 3px var(--acc)}
+#noteBar input[type=range]{width:100px;accent-color:var(--acc)}
+body.noteOn main{padding-bottom:170px}
+body.noteOn #backBar{bottom:130px}
 @media(prefers-reduced-motion:reduce){.sheet,.toast{transition:none}}
 @media(max-width:600px){.pr .en{font-size:17px}.pr{padding:10px}.lay-lr .pr{gap:6px 12px}.lay-lr .pr .zh{padding-left:10px;font-size:15px}.tabs button{padding:0 10px;font-size:14px}}
 </style>
@@ -204,13 +234,15 @@ body:has(.fbar:not([hidden])) main{padding-bottom:90px}
     </div>
   </div>
   <div id="reader" hidden>
-    <div class="btns"><button class="b2" id="edit">← 换一篇 / 修改</button><button class="b1" id="toList">看单词榜</button></div>
+    <div class="btns"><button class="b2" id="edit">← 换一篇 / 修改</button><button class="b1" id="toList">看单词榜</button><button class="b2" id="noteTop" aria-pressed="false">✏️ 笔记</button></div>
+    <p class="st" id="rotHint">📱 把 iPad 横过来看，字更大（需要关掉屏幕旋转锁定）。</p>
+    <p class="st" id="phoneNote" hidden>这篇文章有手写笔记，请在 iPad 或电脑上查看。</p>
     <div class="stat" id="stat"></div>
     <div class="seg" role="group" aria-label="对照方式"><button class="b2" data-lay="lr">左右对照</button><button class="b2" data-lay="tb">上下对照</button><button class="b2" data-lay="en">只看英文</button></div>
     <div class="seg" role="group" aria-label="翻译语言"><button class="b2" data-tl="zh">翻成中文</button><button class="b2" data-tl="ja">翻成日文</button></div>
     <div class="trbar" id="trbar"></div>
     <div class="legend"><span><i style="background:var(--hl)"></i>生词</span><span><i style="background:var(--hlOn)"></i>在单词本里</span><span class="t ph" style="cursor:default">词组</span><span><mark class="zhl">绿色</mark>＝点的词在翻译里的意思</span><span>点文章里的任何一个词，会自动发音并显示意思</span></div>
-    <div class="paras" id="read"></div>
+    <div id="noteWrap"><div class="paras" id="read"></div></div>
   </div>
   <h2 style="margin-top:28px">最近的文章</h2>
   <div class="hist" id="hist"></div>
@@ -315,6 +347,15 @@ body:has(.fbar:not([hidden])) main{padding-bottom:90px}
 </section>
 </main>
 
+<button id="noteFab" hidden>✏️ 笔记</button>
+<div id="noteBar" hidden role="toolbar" aria-label="手写笔记工具">
+  <button data-tool="pen">🖊 笔</button><button data-tool="hl">🖍 荧光笔</button><button data-tool="er">🧽 橡皮</button>
+  <span id="swatches" style="display:flex;gap:8px;align-items:center"></span>
+  <input type="color" id="noteColor" aria-label="自己调颜色" title="自己调颜色">
+  <input type="range" id="noteSize" aria-label="粗细">
+  <button id="noteUndo" aria-label="撤销">↩︎ 撤销</button><button id="noteRedo" aria-label="重做">↪︎ 重做</button>
+  <button id="noteClear">清除本段</button><button id="noteDone">✓ 完成</button>
+</div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="false" aria-label="单词详情"><div class="in" id="sheetIn"></div></div>
 <div class="toast" id="toast" role="status"></div>
 
@@ -604,7 +645,7 @@ const LVNAME={1:"初中",2:"高中",3:"四级",4:"六级",5:"考研",6:"雅思�
 const CFG=window.FIREBASE_CONFIG||null;
 const WHO="readvocab-who";let who=null;
 try{who=CFG?JSON.parse(localStorage.getItem(WHO)||"null"):null}catch(e){}
-const blank=()=>({level:0,rate:1,known:{},forced:{},book:{},arts:[],cur:null,lay:"",auto:true,tl:"zh"});
+const blank=()=>({level:0,rate:1,known:{},forced:{},book:{},arts:[],cur:null,lay:"",auto:true,tl:"zh",notes:{}});
 const keyOf=uid=>"readvocab-v1"+(uid?":"+uid:"");
 const readLS=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k)||"null");return v==null?d:v}catch(e){return d}};
 let KEY=keyOf(who&&who.uid);
@@ -1013,7 +1054,7 @@ let tab="read",sortHard=false,filt="todo",quiz=false,selW=null;
 var HL=null,selPh=null; // HL：翻译里要高亮的 {pi:第几段, w:单词, ph:词组}
 const renderRead=()=>{
   document.querySelectorAll("[data-tl]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.tl===tk())));tlLabels();
-  if(!A){$("editor").hidden=false;$("reader").hidden=true;return}
+  if(!A){$("editor").hidden=false;$("reader").hidden=true;noteUI();return}
   $("editor").hidden=true;$("reader").hidden=false;
   const k=tk(),T=TLS[k],art=curArt(),zh=(art&&art[k])||[],src=art&&art[k+"Src"];const lay=S.lay||(innerWidth>=720?"lr":"tb");
   $("read").className="paras lay-"+lay;document.querySelectorAll("[data-lay]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.lay===lay)));
@@ -1028,7 +1069,7 @@ const renderRead=()=>{
     e+=esc(A.text.slice(p,pe));
     const z=zh[pi];const zt=z?esc(z):(TR.busy?"正在翻译…":(lay==="en"?"":"（还没有翻译）"));
     h+=`<div class="pr"><div class="en" lang="en">${e}</div><div class="zh${z?"":" wait"}" lang="${T.lang}">${zt}</div>${sayBtn(A.text.slice(ps,pe).trim())}</div>`});
-  $("read").innerHTML=h;if(HL)hlApply();
+  $("read").innerHTML=h;if(HL)hlApply();notesPaint();
   const done=zh.filter(Boolean).length;
   $("trbar").innerHTML=TR.busy?`正在翻译… ${TR.n}/${A.paras.length} 段`:
     (TR.err?`<span>${esc(TR.err)}</span><button class="pill" id="trRetry">重新翻译</button><button class="pill" id="trManual">自己粘贴翻译</button>`:
@@ -1430,7 +1471,7 @@ const go=()=>{const text=$("txt").value.trim();if(!text){toast("请先粘贴英�
 let pendingGo=false;
 const showTab=t=>{if(tab==="book"&&t!=="book"){bookY=scrollY;arHold()}padOff();
   tab=t;document.querySelectorAll("[data-tab]").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.tab===t)));
-  ["read","list","book","set"].forEach(n=>$("tab-"+n).hidden=n!==t);if(t!=="book"&&RQ){RQ=null;$("rev").hidden=true;$("book").hidden=false}
+  ["read","list","book","set"].forEach(n=>$("tab-"+n).hidden=n!==t);noteUI();if(t!=="book"&&RQ){RQ=null;$("rev").hidden=true;$("book").hidden=false}
   if(t!=="read")fromBook=false;$("backBar").hidden=!(t==="read"&&fromBook);
   // 回到单词本时，停在离开前的位置
   window.scrollTo(0,t==="book"&&bookY!=null?bookY:0);if(t==="book")arAuto()};
@@ -1470,7 +1511,7 @@ document.addEventListener("click",e=>{
   if((x=g("[data-f]"))){filt=x.dataset.f;renderBook();return}
   if((x=g("[data-rate]"))){S.rate=+x.dataset.rate;save();renderSet();return}
   if((x=g("[data-open]"))){const a=S.arts.find(a=>a.id===x.dataset.open);if(a){S.cur=a.id;save();$("txt").value=a.text;$("zhTxt").value=manualTr(a);A=analyze(a.text);TR.err="";closeSheet();refresh();showTab("read");autoTr()}return}
-  if((x=g("[data-delart]"))){S.arts=S.arts.filter(a=>a.id!==x.dataset.delart);if(S.cur===x.dataset.delart){S.cur=null;A=null}save();refresh();return}
+  if((x=g("[data-delart]"))){if(!dropNotes(x.dataset.delart))return;S.arts=S.arts.filter(a=>a.id!==x.dataset.delart);if(S.cur===x.dataset.delart){S.cur=null;A=null}save();refresh();return}
   if(g("#rShow")){RQ.show=true;drawRev();return}
   if(g("#rOk")){setMs(RQ.ws[RQ.i],true);RQ.ok++;RQ.i++;RQ.show=false;drawRev();return}
   if(g("#rNo")){RQ.i++;RQ.show=false;drawRev();return}
@@ -1609,6 +1650,7 @@ const mergeData=d=>{
     // 原来已经属于别的词表的词，导入后两边都算（不会从原来的词表里消失）
     const al=[...new Set([...((L&&L.also)||[]),...(v.also||[]),...(L&&L.list&&L.list!==v.list?[L.list]:[])])].filter(l=>l&&l!==S.book[w].list);if(al.length)S.book[w].also=al}
   (d.arts||[]).forEach(a=>{if(!a||!a.text)return;const m=S.arts.find(x=>x.text===a.text);if(!m)S.arts.push(a);else for(const kk of["zh","ja"])if(!(m[kk]&&m[kk].some(Boolean))&&a[kk]){m[kk]=a[kk];m[kk+"Src"]=a[kk+"Src"]}});S.arts.sort((a,b)=>b.at-a.at);S.arts=S.arts.slice(0,30);
+  mergeNotes(d.notes);
   save();refresh()};
 const importData=txt=>{try{const o=JSON.parse(txt);const d=o.data||o;if(!d||typeof d!=="object"||!d.book)throw 0;mergeData(d);toast("导入成功，已和现有数据合并")}catch(e){toast("导入失败：这不是有效的备份")}};
 $("impBtn").onclick=()=>{const t=$("impTxt").value.trim();if(t)importData(t);else toast("请先粘贴备份文字")};
@@ -1617,8 +1659,10 @@ $("impBtn").onclick=()=>{const t=$("impTxt").value.trim();if(t)importData(t);els
 let fb=null,auth=null,fdb=null,unsubs=[],syncSt="";
 const FBV="10.14.1";
 const loadScript=src=>new Promise((ok,no)=>{const sc=document.createElement("script");sc.src=src;sc.onload=ok;sc.onerror=()=>no(new Error("load"));document.head.appendChild(sc)});
-const COLS=["settings","book","known","forced","arts"];
-const localMap=col=>col==="book"?S.book:col==="known"?S.known:col==="forced"?S.forced:col==="arts"?Object.fromEntries(S.arts.map(a=>[a.id,a])):{s:{level:S.level,rate:S.rate,lay:S.lay,auto:S.auto,tl:S.tl||"zh"}};
+const COLS=["settings","book","known","forced","arts","notes"];
+// 笔记比较大，对照记录里只存指纹，省空间
+const sig=(col,st)=>st!==null&&col==="notes"?hash(st):st;
+const localMap=col=>col==="notes"?S.notes:col==="book"?S.book:col==="known"?S.known:col==="forced"?S.forced:col==="arts"?Object.fromEntries(S.arts.map(a=>[a.id,a])):{s:{level:S.level,rate:S.rate,lay:S.lay,auto:S.auto,tl:S.tl||"zh"}};
 const toDoc=(col,v)=>JSON.parse(JSON.stringify(col==="known"||col==="forced"?{v}:v));
 const stable=o=>{if(Array.isArray(o))return"["+o.map(stable).join(",")+"]";if(o&&typeof o==="object")return"{"+Object.keys(o).filter(k=>k!=="up"&&k!=="del"&&o[k]!==undefined).sort().map(k=>JSON.stringify(k)+":"+stable(o[k])).join(",")+"}";return JSON.stringify(o===undefined?null:o)};
 const refOf=(col,k)=>col==="settings"?fdb.doc("users/"+who.uid):fdb.collection("users/"+who.uid+"/"+col).doc(k);
@@ -1629,18 +1673,18 @@ syncPush=()=>{if(!fdb||!who||!auth||!auth.currentUser)return;clearTimeout(pushT)
 const syncErr=e=>{console.warn(e);setSync("error")};
 const doPush=()=>{let n=0;const now=Date.now();
   for(const col of COLS){const cur=localMap(col),m=mirror[col]||(mirror[col]={});
-    for(const k of Object.keys(cur)){const d=toDoc(col,cur[k]),st=stable(d);if(m[k]!==st){m[k]=st;n++;refOf(col,k).set(Object.assign(d,{up:now})).catch(syncErr)}}
+    for(const k of Object.keys(cur)){const d=toDoc(col,cur[k]),st=sig(col,stable(d));if(m[k]!==st){m[k]=st;n++;refOf(col,k).set(Object.assign(d,{up:now})).catch(syncErr)}}
     if(col!=="settings")for(const k of Object.keys(m))if(!(k in cur)){delete m[k];n++;refOf(col,k).set({del:true,up:now}).catch(syncErr)}}
   if(n){saveLocal();if(navigator.onLine===false)setSync("offline")}};
 const applyRemote=(col,k,data)=>{
-  const rs=data&&!data.del?stable(data):null;const cur=localMap(col);const ls=k in cur?stable(toDoc(col,cur[k])):null;
+  const rs=data&&!data.del?sig(col,stable(data)):null;const cur=localMap(col);const ls=k in cur?sig(col,stable(toDoc(col,cur[k]))):null;
   const m=mirror[col]||(mirror[col]={});const ms=k in m?m[k]:null;
   if(ls!==ms&&ls!==rs&&!(col==="settings"&&ms===null))return false; // 本机有还没上传的修改：保留本机的（第一次同步时以云端的设置为准）
   if(rs===null){delete m[k];
-    if(col==="book")delete S.book[k];else if(col==="known")delete S.known[k];else if(col==="forced")delete S.forced[k];
+    if(col==="notes")delete S.notes[k];else if(col==="book")delete S.book[k];else if(col==="known")delete S.known[k];else if(col==="forced")delete S.forced[k];
     else if(col==="arts"){S.arts=S.arts.filter(a=>a.id!==k);if(S.cur===k){S.cur=null;A=null}}}
   else{m[k]=rs;const v=Object.assign({},data);delete v.up;delete v.del;
-    if(col==="book")S.book[k]=v;else if(col==="known")S.known[k]=v.v;else if(col==="forced")S.forced[k]=v.v;
+    if(col==="notes")S.notes[k]=v;else if(col==="book")S.book[k]=v;else if(col==="known")S.known[k]=v.v;else if(col==="forced")S.forced[k]=v.v;
     else if(col==="settings"){for(const f of["level","rate","lay","auto","tl"])if(f in v)S[f]=v[f]}
     else if(col==="arts"){const i=S.arts.findIndex(a=>a.id===k);if(i<0)S.arts.push(v);else S.arts[i]=v;S.arts.sort((a,b)=>b.at-a.at);
       if(S.cur===k&&(!A||A.text!==v.text))A=analyze(v.text)}}
@@ -1653,9 +1697,9 @@ const listen=()=>{unsubs.forEach(u=>u());unsubs=[];setSync("loading");const firs
       if(!snap.metadata.fromCache)first.add(col);done()},syncErr));
     else unsubs.push(fdb.collection("users/"+who.uid+"/"+col).onSnapshot({includeMetadataChanges:true},snap=>{
       snap.docChanges().forEach(ch=>{if(ch.doc.metadata.hasPendingWrites)return;applyRemote(col,ch.doc.id,ch.type==="removed"?null:ch.doc.data())});
-      if(!snap.metadata.fromCache)first.add(col);done()},syncErr))}};
+      if(!snap.metadata.fromCache)first.add(col);done()},col==="notes"?e=>{console.warn(e);first.add(col);if(e&&e.code==="permission-denied")toast("笔记不能同步：需要在 Firebase 里改权限规则。笔记已保存在本机。",7000);done()}:syncErr))}};
 const switchUser=u=>{const nw=u?{uid:u.uid,email:u.email||""}:null;
-  if((nw&&nw.uid)!==(who&&who.uid)){who=nw;try{localStorage.setItem(WHO,JSON.stringify(who))}catch(e){}
+  if((nw&&nw.uid)!==(who&&who.uid)){noteFlush();noteReset();who=nw;try{localStorage.setItem(WHO,JSON.stringify(who))}catch(e){}
     KEY=keyOf(who&&who.uid);S=Object.assign(blank(),readLS(KEY,{}));mirror=readLS(KEY+":m",{});syncSt="";loadPK();
     const a=S.arts.find(a=>a.id===S.cur);A=a?analyze(a.text):null;$("txt").value=a?a.text:"";$("zhTxt").value=manualTr(a);selW=null;closeSheet();refresh()}
   else if(nw){who=nw;try{localStorage.setItem(WHO,JSON.stringify(who))}catch(e){}}
@@ -1664,7 +1708,7 @@ const AERR={"auth/invalid-email":"邮箱格式不对","auth/missing-password":"�
   "auth/invalid-credential":"邮箱或密码不对","auth/invalid-login-credentials":"邮箱或密码不对","auth/wrong-password":"邮箱或密码不对","auth/user-not-found":"这个邮箱还没有注册","auth/too-many-requests":"尝试次数太多，请过一会儿再试",
   "auth/network-request-failed":"连不上网络，请检查网络后再试","auth/missing-email":"请输入邮箱"};
 const aerr=e=>AERR[e&&e.code]||("出错了："+((e&&e.code)||e));
-const guestHas=()=>{const g=readLS(keyOf(null),null);return g&&(Object.keys(g.book||{}).length||Object.keys(g.known||{}).length||(g.arts||[]).length)?g:null};
+const guestHas=()=>{const g=readLS(keyOf(null),null);return g&&(Object.keys(g.book||{}).length||Object.keys(g.known||{}).length||(g.arts||[]).length||Object.keys(g.notes||{}).length)?g:null};
 const renderAcct=()=>{
   $("acctBox").hidden=!CFG;$("acctBtn").hidden=!CFG;if(!CFG)return;
   $("acctBtn").textContent=who?"👤 "+(who.email||"已登录").split("@")[0]:"登录";
@@ -1698,6 +1742,123 @@ const initSync=async()=>{if(!CFG||fb||initing)return;initing=true;renderAcct();
     auth.onAuthStateChanged(u=>switchUser(u))}
   catch(x){fb=null;if(who)setSync("offline")}
   initing=false;renderAcct()};
+
+/* ---------- 手写笔记 ---------- */
+// 笔画按「文章标题 + 段落内容」保存在 S.notes，每段一条：{j:笔画的 JSON 文字}
+// 笔画：{i:编号, t:"pen"|"hl", c:颜色, w:粗细, z:写在翻译那一侧时记下语言, p:[x,y,压力, …]}（x,y 是段落内坐标×10）
+const FIXED=Math.min(screen.width,screen.height)>=600; // 手机屏幕太小，保持原来的排版，不写笔记
+const COLORS={pen:["ink","#e53935","#1e66d0","#2e8b46"],hl:["#ffe000","#7ee04a","#ff7ab8","#5cc8ff"]};
+const SIZES={pen:[1,8,0.5],hl:[8,34,2]};
+const TOOL=Object.assign({cur:"pen",pen:{c:"ink",w:2.5},hl:{c:"#ffe000",w:18}},readLS("readvocab-tool",{}));
+const toolSave=()=>{try{localStorage.setItem("readvocab-tool",JSON.stringify(TOOL))}catch(e){}};
+let noteOn=false,LIVE=null,penAt=0,lastPara=null,noteT=null;const UNDO=[],REDO=[],NC=new Map();
+function hash(s){let a=2166136261,b=5381;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,16777619);b=(Math.imul(b,33)+c)|0}return(a>>>0).toString(36)+(b>>>0).toString(36)}
+const paraKey=(art,A0,pi)=>{const[s,e]=A0.paras[pi];return hash(art.title)+"_"+hash(A0.text.slice(s,e).trim())};
+const keyNow=pi=>{const a=curArt();return a&&A&&A.paras[pi]?paraKey(a,A,pi):null};
+const parse=j=>{try{return JSON.parse(j)||[]}catch(e){return[]}};
+const strokes=k=>{const n=S.notes[k];if(!n)return[];let c=NC.get(k);if(!c||c.j!==n.j){c={j:n.j,v:parse(n.j)};NC.set(k,c)}return c.v};
+const setJ=(k,j)=>{if(j&&j!=="[]")S.notes[k]={j};else delete S.notes[k];clearTimeout(noteT);noteT=setTimeout(noteFlush,800)};
+function noteFlush(){if(noteT){clearTimeout(noteT);noteT=null;save()}}
+function noteReset(){UNDO.length=0;REDO.length=0;NC.clear();LIVE=null;lastPara=null;undoUI()}
+addEventListener("pagehide",noteFlush);document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")noteFlush()});
+// 一次修改（写、擦、清除），记下前后，方便撤销
+const commit=ch=>{if(!ch.length)return;UNDO.push(ch);if(UNDO.length>60)UNDO.shift();REDO.length=0;undoUI()};
+const undoUI=()=>{const u=$("noteUndo"),r=$("noteRedo");if(u){u.disabled=!UNDO.length;r.disabled=!REDO.length}};
+const unredo=(from,to,f)=>{const ch=from.pop();if(!ch)return;ch.forEach(x=>setJ(x.k,x[f]));to.push(ch);undoUI();notesPaint()};
+const f1=n=>Math.round(n*10)/10;
+// 笔：按压力改变粗细（很多小梯形和圆点拼起来）；荧光笔：一条半透明的宽线
+const pathOf=st=>{const P=[],p=st.p;for(let i=0;i<p.length;i+=3)P.push([p[i]/10,p[i+1]/10,p[i+2]/100]);
+  const col=st.c==="ink"?"var(--ink)":esc(st.c);
+  if(st.t==="hl"){let d="M"+f1(P[0][0])+" "+f1(P[0][1]);for(let i=1;i<P.length;i++)d+="L"+f1(P[i][0])+" "+f1(P[i][1]);if(P.length===1)d+="l.1 0";
+    return `<path d="${d}" style="fill:none;stroke:${col};stroke-width:${+st.w};stroke-linecap:round;stroke-linejoin:round;opacity:.38"/>`}
+  let d="",pr=P[0][2];const R=P.map(q=>{pr=pr*0.6+q[2]*0.4;return st.w/2*(0.45+1.1*pr)});
+  P.forEach(([x,y],i)=>{const r=R[i];d+=`M${f1(x+r)} ${f1(y)}a${f1(r)} ${f1(r)} 0 1 0 ${f1(-2*r)} 0a${f1(r)} ${f1(r)} 0 1 0 ${f1(2*r)} 0z`;
+    if(i){const[a,b]=P[i-1],r0=R[i-1],l=Math.hypot(x-a,y-b)||1,nx=-(y-b)/l,ny=(x-a)/l;
+      d+=`M${f1(a+nx*r0)} ${f1(b+ny*r0)}L${f1(x+nx*r)} ${f1(y+ny*r)}L${f1(x-nx*r)} ${f1(y-ny*r)}L${f1(a-nx*r0)} ${f1(b-ny*r0)}z`}});
+  return `<path d="${d}" style="fill:${col}"/>`};
+const layNow=()=>$("read").classList.contains("lay-lr")?"lr":"other";
+const visible=st=>!st.z||(layNow()==="lr"&&st.z===tk());
+const paintPara=(pr,pi)=>{const k=keyNow(pi);if(!k)return;let v=pr.querySelector(":scope>.ink");
+  let list=strokes(k).filter(visible);if(LIVE&&LIVE.st&&LIVE.k===k)list=[...list,LIVE.st];
+  if(!v){if(!list.length)return;pr.insertAdjacentHTML("beforeend",'<svg class="ink" aria-hidden="true"></svg>');v=pr.lastElementChild}
+  v.innerHTML=list.map(pathOf).join("")};
+function notesPaint(){const w=$("noteWrap");w.classList.toggle("fixed",FIXED);
+  if(FIXED)$("read").querySelectorAll(".pr").forEach(paintPara);
+  $("phoneNote").hidden=FIXED||!(A&&A.paras.some((_,i)=>S.notes[keyNow(i)]));noteUI();fit()}
+// 整体缩放到屏幕宽度
+function fit(){const w=$("noteWrap"),r=$("read");if(!FIXED){r.style.transform="";w.style.height="";return}
+  if(!w.clientWidth)return;const k=Math.min(1.35,w.clientWidth/r.offsetWidth);
+  r.style.transform=`scale(${k})`;r.style.marginLeft=Math.max(0,(w.clientWidth-r.offsetWidth*k)/2)+"px";w.style.height=Math.ceil(r.offsetHeight*k)+"px"}
+if(window.ResizeObserver){const ro=new ResizeObserver(()=>fit());ro.observe($("read"));ro.observe($("noteWrap"))}
+addEventListener("resize",fit);
+function noteUI(){const can=FIXED&&tab==="read"&&!!A&&!$("reader").hidden;if(!can&&noteOn){noteOn=false;LIVE=null}
+  document.body.classList.toggle("wide",can);document.body.classList.toggle("noteOn",noteOn);
+  $("noteFab").hidden=!can||noteOn||!$("backBar").hidden;$("noteBar").hidden=!noteOn;
+  $("noteTop").hidden=!FIXED;$("noteTop").setAttribute("aria-pressed",String(noteOn))}
+new MutationObserver(noteUI).observe($("reader"),{attributes:true,attributeFilter:["hidden"]});
+new MutationObserver(noteUI).observe($("backBar"),{attributes:true,attributeFilter:["hidden"]});
+const toolUI=()=>{const t=TOOL.cur;document.querySelectorAll("[data-tool]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.tool===t)));
+  const er=t==="er";$("swatches").style.visibility=$("noteColor").style.visibility=$("noteSize").style.visibility=er?"hidden":"visible";if(er)return;
+  const c=TOOL[t].c;$("swatches").innerHTML=COLORS[t].map(x=>`<button class="sw" data-color="${x}" aria-label="颜色 ${x==="ink"?"黑":x}" aria-pressed="${x===c}" style="background:${x==="ink"?"var(--ink)":x}"></button>`).join("");
+  $("noteColor").value=c==="ink"?"#000000":c;$("noteColor").classList.toggle("on",!COLORS[t].includes(c));
+  const z=$("noteSize"),[a,b,s]=SIZES[t];z.min=a;z.max=b;z.step=s;z.value=TOOL[t].w};
+const setNote=on=>{noteOn=on;if(on){closeSheet();arStop();toolUI();undoUI()}else{LIVE=null;noteFlush();notesPaint()}noteUI()};
+$("noteTop").onclick=()=>setNote(!noteOn);$("noteFab").onclick=()=>setNote(true);$("noteDone").onclick=()=>setNote(false);
+$("noteBar").addEventListener("click",e=>{e.stopPropagation();const t=e.target.closest("[data-tool]"),c=e.target.closest("[data-color]");
+  if(t){TOOL.cur=t.dataset.tool;toolSave();toolUI()}else if(c){TOOL[TOOL.cur].c=c.dataset.color;toolSave();toolUI()}});
+$("noteColor").oninput=e=>{if(TOOL.cur==="er")return;TOOL[TOOL.cur].c=e.target.value;toolSave();toolUI()};
+$("noteSize").oninput=e=>{if(TOOL.cur==="er")return;TOOL[TOOL.cur].w=+e.target.value;toolSave()};
+$("noteUndo").onclick=()=>unredo(UNDO,REDO,"a");$("noteRedo").onclick=()=>unredo(REDO,UNDO,"b");
+$("noteClear").onclick=()=>{const prs=[...$("read").querySelectorAll(".pr")];let i=lastPara;
+  if(i==null||!prs[i]){const mid=innerHeight/2;i=prs.findIndex(p=>p.getBoundingClientRect().bottom>mid)}
+  const k=i>=0?keyNow(i):null;if(!k||!S.notes[k]){toast("这一段没有笔记。先在要清除的段落上点一下橡皮。",3000);return}
+  if(!confirm(`清除第 ${i+1} 段的全部笔记？\n${prs[i].querySelector(".en").textContent.slice(0,40)}…`))return;
+  commit([{k,a:S.notes[k].j,b:""}]);setJ(k,"");notesPaint()};
+
+/* 写字和擦除 */
+const nearPara=y=>{const prs=[...$("read").querySelectorAll(".pr")];let best=-1,bd=1e9;prs.forEach((p,i)=>{const r=p.getBoundingClientRect(),d=y<r.top?r.top-y:y>r.bottom?y-r.bottom:0;if(d<bd){bd=d;best=i}});return best};
+const local=(e,pi)=>{const pr=$("read").querySelectorAll(".pr")[pi];if(!pr)return null;const r=pr.getBoundingClientRect(),k=r.width/pr.offsetWidth;return{x:(e.clientX-r.left)/k,y:(e.clientY-r.top)/k,pr}};
+const segDist=(x,y,a,b,c,d)=>{const dx=c-a,dy=d-b,l=dx*dx+dy*dy,t=l?Math.max(0,Math.min(1,((x-a)*dx+(y-b)*dy)/l)):0;return Math.hypot(x-a-t*dx,y-b-t*dy)};
+// 橡皮：碰到哪一笔，整笔擦掉
+const erase=e=>{const pi=nearPara(e.clientY),q=local(e,pi),k=keyNow(pi);if(!q||!k)return;lastPara=pi;
+  const all=strokes(k),keep=all.filter(st=>{if(!visible(st))return true;const p=st.p,R=9+st.w/2;
+    for(let i=0;i<p.length;i+=3){const j=i+3<p.length?i+3:i;if(segDist(q.x,q.y,p[i]/10,p[i+1]/10,p[j]/10,p[j+1]/10)<=R)return false}return true});
+  if(keep.length===all.length)return;
+  if(!LIVE.ch.has(k))LIVE.ch.set(k,S.notes[k].j);setJ(k,JSON.stringify(keep));paintPara(q.pr,pi)};
+const addPt=e=>{const q=local(e,LIVE.pi);if(!q)return false;const p=LIVE.st.p,x=Math.round(q.x*10),y=Math.round(q.y*10);
+  if(p.length&&Math.hypot(x-p[p.length-3],y-p[p.length-2])<12)return false;
+  p.push(x,y,Math.round((e.pressure||0.5)*100));return true};
+let raf=0;
+const livePaint=()=>{if(raf)return;raf=requestAnimationFrame(()=>{raf=0;if(!LIVE||!LIVE.st)return;const pr=$("read").querySelectorAll(".pr")[LIVE.pi];if(pr)paintPara(pr,LIVE.pi)})};
+$("noteWrap").addEventListener("pointerdown",e=>{if(!noteOn||LIVE||e.pointerType==="touch"||e.button>0)return; // 手指只滑动和点单词
+  const pi=nearPara(e.clientY),q=local(e,pi);if(!q)return;e.preventDefault();
+  LIVE={id:e.pointerId,type:e.pointerType,x0:e.clientX,y0:e.clientY,moved:false,pi};
+  if(TOOL.cur==="er"){LIVE.ch=new Map();erase(e);return}
+  const t=TOOL.cur,st={i:Date.now().toString(36)+Math.random().toString(36).slice(2,6),t,c:TOOL[t].c,w:TOOL[t].w,p:[]};
+  const en=q.pr.querySelector(".en");if(layNow()==="lr"&&q.x>en.offsetLeft+en.offsetWidth+8)st.z=tk();
+  LIVE.st=st;LIVE.k=keyNow(pi);lastPara=pi;addPt(e);if(e.pointerType==="pen"){penAt=Date.now();livePaint()}});
+document.addEventListener("pointermove",e=>{if(!LIVE||e.pointerId!==LIVE.id)return;e.preventDefault();
+  if(Math.hypot(e.clientX-LIVE.x0,e.clientY-LIVE.y0)>4)LIVE.moved=true;
+  const list=(e.getCoalescedEvents&&e.getCoalescedEvents())||[];const evs=list.length?list:[e];
+  if(!LIVE.st){evs.forEach(erase);return}
+  let ch=false;evs.forEach(v=>{if(addPt(v))ch=true});if(ch&&(LIVE.type!=="mouse"||LIVE.moved))livePaint()},{passive:false});
+const penUp=e=>{if(!LIVE||e.pointerId!==LIVE.id)return;const L=LIVE;LIVE=null;
+  if(L.type==="pen"||L.moved)penAt=Date.now();
+  if(L.ch){commit([...L.ch].map(([k,a])=>({k,a,b:S.notes[k]?S.notes[k].j:""})));return}
+  if(L.type==="mouse"&&!L.moved){notesPaint();return} // 鼠标只点一下：当作点单词
+  if(L.k&&L.st.p.length){const a=S.notes[L.k]?S.notes[L.k].j:"",b=JSON.stringify([...parse(a||"[]"),L.st]);
+    if(b.length>700000){toast("这一段的笔记太多了，写不下了");notesPaint();return}
+    setJ(L.k,b);commit([{k:L.k,a,b}]);const pr=$("read").querySelectorAll(".pr")[L.pi];if(pr)paintPara(pr,L.pi)}};
+document.addEventListener("pointerup",penUp);document.addEventListener("pointercancel",penUp);
+// iPad：笔记开着时，Pencil 不能带动页面滑动；写字时手掌碰到屏幕也不滑动
+const noScroll=e=>{if(noteOn&&(LIVE||[...e.changedTouches].some(t=>t.touchType==="stylus")))e.preventDefault()};
+$("noteWrap").addEventListener("touchstart",noScroll,{passive:false});$("noteWrap").addEventListener("touchmove",noScroll,{passive:false});
+// 笔记开着时：笔的点击、写字时手掌的误碰，都不当作点单词
+window.addEventListener("click",e=>{if(noteOn&&e.target.closest&&e.target.closest("#noteWrap")&&(LIVE||e.pointerType==="pen"||(e.pointerType!=="touch"&&Date.now()-penAt<500)||(e.pointerType==="touch"&&Date.now()-penAt<250))){e.stopPropagation();e.preventDefault()}},true);
+function mergeNotes(n){for(const[k,v]of Object.entries(n||{})){if(!v||typeof v.j!=="string")continue;const have=strokes(k),ids=new Set(have.map(s=>s.i));
+  const add=parse(v.j).filter(s=>s&&!ids.has(s.i)&&Array.isArray(s.p)&&s.p.every(Number.isFinite));if(add.length)S.notes[k]={j:JSON.stringify([...have,...add])}}}
+function dropNotes(id){const a=S.arts.find(a=>a.id===id);if(!a)return true;const an=analyze(a.text),ks=an.paras.map((_,i)=>paraKey(a,an,i)).filter(k=>S.notes[k]);
+  if(!ks.length)return true;if(!confirm("这篇文章有手写笔记，会一起删除。确定吗？"))return false;ks.forEach(k=>delete S.notes[k]);return true}
 
 /* ---------- 启动 ---------- */
 if(!DM.size){document.querySelector("main").innerHTML='<div class="empty">词典没有加载成功，请刷新页面。</div>'}
