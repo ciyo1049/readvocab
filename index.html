@@ -683,7 +683,7 @@ const syn=window.speechSynthesis;let voices=[];
 const lv=()=>{try{voices=syn.getVoices()}catch(e){}};if(syn){lv();syn.onvoiceschanged=lv}
 const LANGS={en:"en-US",zh:"zh-CN",ja:"ja-JP"};const voiceFor=l=>{const p=l==="en"?/^en[-_]US/i:l==="ja"?/^ja/i:/^zh[-_](CN|Hans)/i,q=l==="en"?/^en/i:l==="ja"?/^ja/i:/^zh/i;return voices.find(v=>p.test(v.lang))||voices.find(v=>q.test(v.lang))};
 const speak=(text,lang,btn)=>{if(!syn){toast("这个浏览器不支持朗读");return}if(AR){arHold();if(tab==="book")arAuto()}try{syn.cancel();document.querySelectorAll(".say.playing").forEach(b=>b.classList.remove("playing"));
-  const u=new SpeechSynthesisUtterance(text);u.lang=LANGS[lang]||"zh-CN";const v=voiceFor(lang);if(v)u.voice=v;u.rate=S.rate||1;
+  const u=new SpeechSynthesisUtterance(text);u.lang=LANGS[lang]||"zh-CN";const v=voiceFor(lang);if(v&&lang!=="en")u.voice=v;u.rate=S.rate||1;
   if(btn){u.onstart=()=>btn.classList.add("playing");u.onend=u.onerror=()=>btn.classList.remove("playing")}syn.speak(u)}catch(e){toast("朗读失败")}};
 const ico='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>';
 // 日语意思读出来时，去掉〔動〕这类词性标记和括号里的补充
@@ -1144,7 +1144,7 @@ const catOf=w=>{const m=String(mean(w)).replace(/\\[rn]/g,"\n"),first=m.split(/[
 let AR=null;
 const say1=(text,lang,rate)=>new Promise(ok=>{text=String(text||"").trim();if(!syn||!text)return ok();let done=false,t=0;
   const f=()=>{if(!done){done=true;clearTimeout(t);ok()}};
-  try{const u=new SpeechSynthesisUtterance(text);u.lang=LANGS[lang]||"zh-CN";const v=voiceFor(lang);if(v)u.voice=v;u.rate=rate;
+  try{const u=new SpeechSynthesisUtterance(text);u.lang=LANGS[lang]||"zh-CN";const v=voiceFor(lang);if(v&&lang!=="en")u.voice=v;;u.rate=rate;
     u.onend=u.onerror=f;t=setTimeout(f,3000+text.length*(lang==="en"?160:320)/rate);syn.speak(u)}catch(e){f()}});
 // AR={ws:单词顺序, i:第几个词, step:这个词读到第几步, paused:是否暂停, run:每次开始/继续都加 1，用来让旧的朗读停下}
 let arSlow=readLS(KEY+":arslow",0.45); // 慢速 = 正常语速 × arSlow
