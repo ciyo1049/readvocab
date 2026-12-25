@@ -246,6 +246,7 @@ body.noteOn #backBar{bottom:130px}
   </div>
   <h2 style="margin-top:28px">最近的文章</h2>
   <div class="hist" id="hist"></div>
+  <div class="btns"><button class="pill" id="orphBtn" hidden></button></div>
 </section>
 
 <section id="tab-list" hidden>
@@ -964,12 +965,32 @@ const artSentOf=(w,v)=>{if(!v)return null;if(v.aSent)return{t:v.aSent,raw:v.aRaw
   return t&&t!==v.sent?{t,raw:x.raw}:null};
 // 在文章里点「也加进」时，记下这篇文章里的那句话
 const artKeep=(w,v)=>{const x=A&&A.words.get(w);if(!x)return;const st=sentOf(x.si,x.raw);if(st.t&&st.t!==v.sent){v.aSent=st.t;v.aRaw=st.raw}};
+const inText=(an,w)=>!!an&&an.toks.some(t=>t.w===w||t.ph===w);
 const addBook=(w,on)=>{const v=S.book[w];
   if(on){if(!v){const x=A&&A.words.get(w);const st=x?sentOf(x.si,x.raw):{t:"",raw:w};
-      S.book[w]={added:Date.now(),ms:false,sent:st.t,raw:st.raw,src:A&&S.cur?(S.arts.find(a=>a.id===S.cur)||{}).title||"":"",srcId:A&&S.cur||""}}
-    else if(!inArt(w)){v.inArt=1;if(A&&S.cur)v.srcId=S.cur;artKeep(w,v);toast("也加进了「文章里的词」（词表的例句在前，文章原句放在下面）")}}
+      S.book[w]={added:Date.now(),ms:false,sent:st.t,raw:st.raw,src:inText(A,w)&&S.cur?(S.arts.find(a=>a.id===S.cur)||{}).title||"":"",srcId:inText(A,w)&&S.cur||""}}
+    else if(!inArt(w)){v.inArt=1;if(inText(A,w)&&S.cur)v.srcId=S.cur;artKeep(w,v);toast("也加进了「文章里的词」（词表的例句在前，文章原句放在下面）")}}
   else if(v&&v.list&&inArt(w)){delete v.inArt;delete v.srcId;["aSent","aRaw","asentZh","asentJa"].forEach(k=>delete v[k]);toast("已从「文章里的词」拿掉（词表里还有）")} // 词表/导入那份留着
   else delete S.book[w];save();refresh()};
+/* 删除文章时，从这篇加的单词一起清掉，回到加这篇文章之前的样子：
+   del＝只从这篇来的词（整个删掉）；keep＝词表/导入里也有的词（词表那份留下）；move＝同一句话在别的文章里也有（比如改过错字再生成的），转到那篇 */
+const artSrc=v=>sentKey(v.aSent||(v.list?"":v.sent)); // 文章里的那句话
+const sortW=(r,w,v)=>(v.list||(v.also||[]).length?r.keep:r.del).push(w);
+const artWords=a=>{const an=analyze(a.text),r={del:[],keep:[],move:[]};
+  for(const[w,v]of Object.entries(S.book)){if(!inArt(w))continue;const k=artSrc(v);
+    if(v.srcId===a.id?!k&&!inText(an,w):S.arts.some(x=>x.id===v.srcId)||k.length<8||!a.text.includes(k))continue;
+    const o=k.length>=8&&S.arts.find(x=>x!==a&&x.text.includes(k));if(o)r.move.push([w,o.id]);else sortW(r,w,v)}
+  return r};
+// 文章早就不在了，还留在单词本里的词
+const orphans=()=>{const r={del:[],keep:[],move:[]};
+  for(const[w,v]of Object.entries(S.book)){if(!inArt(w)||S.arts.some(a=>a.id===v.srcId))continue;const k=artSrc(v);
+    if(!v.srcId&&(v.list||v.zh||v.ja)||!k&&!v.list||k&&S.arts.some(a=>a.text.includes(k)))continue;sortW(r,w,v)}
+  return r};
+const dropWords=r=>{r.del.forEach(w=>delete S.book[w]);r.move.forEach(([w,id])=>{S.book[w].srcId=id});
+  r.keep.forEach(w=>{const v=S.book[w];["inArt","srcId","aSent","aRaw","asentZh","asentJa"].forEach(k=>delete v[k]);
+    if(!v.list){v.list=v.also.shift();if(!v.also.length)delete v.also}})};
+const wordsMsg=r=>{const ms=r.del.filter(w=>S.book[w].ms).length;
+  return (r.del.length?`\n\n会从单词本删除 ${r.del.length} 个词${ms?`（其中 ${ms} 个已记住）`:""}：\n${r.del.slice(0,12).join("、")}${r.del.length>12?" …":""}`:"")+(r.keep.length?`\n\n词表里也有的 ${r.keep.length} 个词会留下，只去掉文章的记录。`:"")};
 const setKnown=w=>{S.known[w]=Date.now();delete S.forced[w];save();refresh();toast(`已记下：你认识 ${w}`)};
 const setMs=(w,on)=>{if(S.book[w]){S.book[w].ms=on;save();refresh()}};
 
@@ -1351,7 +1372,9 @@ const renderSet=()=>{
   const ks=Object.keys(S.known).sort();$("nKnown").textContent=`（${ks.length} 个）`;
   $("knownList").innerHTML=ks.length?`<div class="acts">${ks.map(w=>`<button class="pill" data-unknown="${esc(w)}" title="点一下取消">${esc(w)} ×</button>`).join("")}</div>`:`<div class="st">还没有。</div>`;
 };
-const renderHist=()=>{$("hist").innerHTML=S.arts.length?S.arts.map(a=>`<div><span class="ti" data-open="${a.id}">${esc(a.title)}</span><small>${new Date(a.at).toLocaleDateString()}</small><button class="pill" data-delart="${a.id}" aria-label="删除这篇">删除</button></div>`).join(""):`<div class="st" style="border:0">还没有文章。</div>`};
+const renderHist=()=>{$("hist").innerHTML=S.arts.length?S.arts.map(a=>`<div><span class="ti" data-open="${a.id}">${esc(a.title)}</span><small>${new Date(a.at).toLocaleDateString()}</small><button class="pill" data-delart="${a.id}" aria-label="删除这篇">删除</button></div>`).join(""):`<div class="st" style="border:0">还没有文章。</div>`;
+  // 登录时要等文章同步完再算，不然会把还没下载的文章当成已删除
+  const o=orphans(),n=o.del.length+o.keep.length;$("orphBtn").hidden=!n||!!who&&syncSt!=="ok";$("orphBtn").textContent=`清理已删除文章留下的单词（${n} 个）`};
 const refresh=()=>{
   $("lvbtn").textContent="程度："+((LEVELS.find(l=>l[0]===S.level)||[,"未选择"])[1]);
   renderRead();renderList();renderBook();renderSet();renderHist();if(selW)openSheet(selW,true);
@@ -1462,7 +1485,7 @@ const drawRev=()=>{
 const go=()=>{const text=$("txt").value.trim();if(!text){toast("请先粘贴英文文章");return}
   if(!S.level){showTab("set");toast("请先选一下你的英语程度");pendingGo=true;return}
   const title=(text.match(/[A-Za-z][^\n]{0,60}/)||[text.slice(0,40)])[0].split(/\s+/).slice(0,8).join(" ");
-  const id=Date.now().toString(36);const old=S.arts.find(a=>a.text===text);const zm=$("zhTxt").value.trim();
+  const old=S.arts.find(a=>a.text===text),id=old?old.id:Date.now().toString(36);const zm=$("zhTxt").value.trim();
   S.arts=S.arts.filter(a=>a.text!==text);const art={id,title,text,at:Date.now()};
   if(old)for(const kk of["zh","ja"])if(old[kk]){art[kk]=old[kk];art[kk+"Src"]=old[kk+"Src"]}
   if(zm){const k=tk();art[k]=zm.split(/\n+/).map(x=>x.trim()).filter(Boolean);art[k+"Src"]="manual"}
@@ -1511,7 +1534,13 @@ document.addEventListener("click",e=>{
   if((x=g("[data-f]"))){filt=x.dataset.f;renderBook();return}
   if((x=g("[data-rate]"))){S.rate=+x.dataset.rate;save();renderSet();return}
   if((x=g("[data-open]"))){const a=S.arts.find(a=>a.id===x.dataset.open);if(a){S.cur=a.id;save();$("txt").value=a.text;$("zhTxt").value=manualTr(a);A=analyze(a.text);TR.err="";closeSheet();refresh();showTab("read");autoTr()}return}
-  if((x=g("[data-delart]"))){if(!dropNotes(x.dataset.delart))return;S.arts=S.arts.filter(a=>a.id!==x.dataset.delart);if(S.cur===x.dataset.delart){S.cur=null;A=null}save();refresh();return}
+  if((x=g("[data-delart]"))){const a=S.arts.find(a=>a.id===x.dataset.delart);if(!a)return;const r=artWords(a);
+    if((r.del.length||r.keep.length)&&!confirm(`删除「${a.title}」？`+wordsMsg(r)))return;
+    if(!dropNotes(a.id))return;dropWords(r);S.arts=S.arts.filter(b=>b!==a);if(S.cur===a.id){S.cur=null;A=null}closeSheet();save();refresh();
+    toast(r.del.length?`已删除文章，并清掉 ${r.del.length} 个单词`:"已删除文章");return}
+  if(g("#orphBtn")){const r=orphans();if(!r.del.length&&!r.keep.length)return renderHist();
+    if(!confirm("这些词来自已经不在「最近的文章」里的文章。确定清理吗？"+wordsMsg(r)))return;
+    dropWords(r);closeSheet();save();refresh();toast(`已清理 ${r.del.length+r.keep.length} 个单词`);return}
   if(g("#rShow")){RQ.show=true;drawRev();return}
   if(g("#rOk")){setMs(RQ.ws[RQ.i],true);RQ.ok++;RQ.i++;RQ.show=false;drawRev();return}
   if(g("#rNo")){RQ.i++;RQ.show=false;drawRev();return}
@@ -1666,7 +1695,7 @@ const localMap=col=>col==="notes"?S.notes:col==="book"?S.book:col==="known"?S.kn
 const toDoc=(col,v)=>JSON.parse(JSON.stringify(col==="known"||col==="forced"?{v}:v));
 const stable=o=>{if(Array.isArray(o))return"["+o.map(stable).join(",")+"]";if(o&&typeof o==="object")return"{"+Object.keys(o).filter(k=>k!=="up"&&k!=="del"&&o[k]!==undefined).sort().map(k=>JSON.stringify(k)+":"+stable(o[k])).join(",")+"}";return JSON.stringify(o===undefined?null:o)};
 const refOf=(col,k)=>col==="settings"?fdb.doc("users/"+who.uid):fdb.collection("users/"+who.uid+"/"+col).doc(k);
-const setSync=st=>{syncSt=st;const el=$("syncSt");const txt={loading:"正在同步…",ok:"✓ 已同步，数据已自动上传",offline:"离线中：先保存在这台设备上，联网后会自动上传",error:"同步出错了，稍后会自动重试"}[st]||"";
+const setSync=st=>{const was=syncSt;syncSt=st;if(st!==was)renderHist();const el=$("syncSt");const txt={loading:"正在同步…",ok:"✓ 已同步，数据已自动上传",offline:"离线中：先保存在这台设备上，联网后会自动上传",error:"同步出错了，稍后会自动重试"}[st]||"";
   if(el){el.textContent=txt;el.className="sync"+(st==="ok"?" ok":"")}};
 let pushT=null;
 syncPush=()=>{if(!fdb||!who||!auth||!auth.currentUser)return;clearTimeout(pushT);pushT=setTimeout(doPush,400)};
