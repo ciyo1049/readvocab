@@ -743,6 +743,8 @@ const ico='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-wid
 // 日语意思读出来时，去掉〔動〕这类词性标记和括号里的补充
 const jaSay=t=>String(t||"").replace(/【[^】]*】|〔[^〕]*〕|［[^］]*］|\([^)]*\)|（[^）]*）/g,"").replace(/[；;]/g,"、").replace(/\s+/g," ").trim();
 const sayBtn=(t,l="en")=>`<button class="say" data-say="${esc(t)}" data-l="${l}" aria-label="朗读 ${esc(t)}">${ico}</button>`;
+// 导入的词可以带注释（派生词、反义词、过去式等），显示在释义下面，每条一行，不朗读
+const noteOf=v=>(v&&(v.ja?v.jaNote:v.zhNote))||"";
 // 现成词表里的词自带美式音标和中文（S.book[w].ipa / .zh），优先用词表的
 const ipa=w=>{const b=S.book[w];if(b&&b.ipa)return `<span class="ipa">${esc(b.ipa)}</span>`;const r=DM.get(w);return r&&r[1]?`<span class="ipa">/${esc(r[1])}/</span>`:""};
 const lvTag=w=>{const b=S.book[w];if(b&&b.list)return `<span class="lv">${esc((WL[b.list]||{}).tag||b.tag||"导入")}</span>`;const r=DM.get(w);if(r&&r[5]==="ph")return `<span class="lv">词组</span>`;return r&&r[3]?`<span class="lv">${LVNAME[r[3]]}</span>`:""};
@@ -1194,7 +1196,7 @@ const renderBook=()=>{bookMan();
   let ls=all.filter(([,v])=>(filt==="all"||(filt==="done"?v.ms:!v.ms))).sort((a,b)=>b[1].added-a[1].added);
   // 检索：英文看单词和例句，中文看释义和例句翻译
   const q=bQ.trim().toLowerCase();
-  if(q)ls=ls.filter(([w,v])=>[w,mean(w),v.sent,v.sentZh,v.sentJa,v.jaNote,v.aSent,v[ASK]].some(t=>t&&String(t).toLowerCase().includes(q)))
+  if(q)ls=ls.filter(([w,v])=>[w,mean(w),v.sent,v.sentZh,v.sentJa,v.jaNote,v.zhNote,v.aSent,v[ASK]].some(t=>t&&String(t).toLowerCase().includes(q)))
     .sort((a,b)=>(b[0].toLowerCase().startsWith(q)?2:b[0].toLowerCase().includes(q)?1:0)-(a[0].toLowerCase().startsWith(q)?2:a[0].toLowerCase().includes(q)?1:0));
   $("bqX").hidden=!q;$("bqN").textContent=q?`找到 ${ls.length} 个`:"";
   const pn=PK.size;[...PK].forEach(w=>{if(!S.book[w])PK.delete(w)});if(PK.size!==pn)savePK();pkCount();if(showTbl)renderTbl();
@@ -1202,7 +1204,7 @@ const renderBook=()=>{bookMan();
   if(bSort!=="time"&&!q)ls.sort((a,b)=>a[0].localeCompare(b[0]));
   const one=([w,v])=>{const as=inArt(w)&&artSentOf(w,v),az=as&&(v[ASK]||STR[sKey(as.t)]);return `<div class="it${PK.has(w)?" in":""}${v.ms?" ms":""}${AR&&AR.cur===w?" reading":""}" data-item="${esc(w)}"><div class="lc"><label class="pick" title="选中后可导出表格"><input type="checkbox" data-pk="${esc(w)}" ${PK.has(w)?"checked":""} aria-label="选中 ${esc(w)}"></label>${sayBtn(w)}</div>
     <div><span class="w" lang="en">${esc(w)}</span>${ipa(w)}${lvTag(w)}
-    <div class="mean${quiz?" hide":""}" data-reveal>${esc(mean(w))}</div>${v.ja&&v.jaNote?`<div class="jnote${quiz?" hide":""}" lang="ja" data-reveal>${esc(v.jaNote)}</div>`:""}${v.sent?`<div class="sent" lang="en">${sentHTML(v.sent,v.raw||w)}</div>`:""}${(v.ja?v.sentJa:v.sentZh)?`<div class="sent zhs${quiz?" hide":""}"${v.ja?' lang="ja"':""} data-reveal>${esc(v.ja?v.sentJa:v.sentZh)}</div>`:""}${!(v.ja?v.sentJa:v.sentZh)&&v.sent&&!v.ja?`<div class="sent zhs${quiz?" hide":""}" data-reveal data-st="${esc(sKey(v.sent))}" hidden></div>`:""}${as?`<div class="asent"><div class="sent" lang="en"><span class="tg">原文</span>${sentHTML(as.t,as.raw)}</div><div class="sent zhs${quiz?" hide":""}"${STL==="ja"?' lang="ja"':""} data-reveal data-st="${esc(sKey(as.t))}"${az?"":" hidden"}>${esc(az||"")}</div></div>`:""}
+    <div class="mean${quiz?" hide":""}" data-reveal>${esc(mean(w))}</div>${noteOf(v)?`<div class="jnote${quiz?" hide":""}"${v.ja?' lang="ja"':""} data-reveal>${esc(noteOf(v))}</div>`:""}${v.sent?`<div class="sent" lang="en">${sentHTML(v.sent,v.raw||w)}</div>`:""}${(v.ja?v.sentJa:v.sentZh)?`<div class="sent zhs${quiz?" hide":""}"${v.ja?' lang="ja"':""} data-reveal>${esc(v.ja?v.sentJa:v.sentZh)}</div>`:""}${!(v.ja?v.sentJa:v.sentZh)&&v.sent&&!v.ja?`<div class="sent zhs${quiz?" hide":""}" data-reveal data-st="${esc(sKey(v.sent))}" hidden></div>`:""}${as?`<div class="asent"><div class="sent" lang="en"><span class="tg">原文</span>${sentHTML(as.t,as.raw)}</div><div class="sent zhs${quiz?" hide":""}"${STL==="ja"?' lang="ja"':""} data-reveal data-st="${esc(sKey(as.t))}"${az?"":" hidden"}>${esc(az||"")}</div></div>`:""}
     <div class="acts"><button class="pill" data-ms="${esc(w)}" aria-pressed="${!!v.ms}">${v.ms?"✓ 已记住":"标为已记住"}</button><button class="pill" data-del="${esc(w)}">从单词本删除</button></div></div>
     <div class="rc">${v.sent?`<button class="say" data-say="${esc(v.sent)}" data-l="en" aria-label="读例句" title="读例句">${ico}</button>`:`<button class="say" data-say="${esc(v.ja?jaSay(v.ja):mean(w).replace(/[a-z]+\.\s*|\//g,""))}" data-l="${v.ja?"ja":"zh"}" aria-label="${v.ja?"日本語で読む":"读中文"}">${ico}</button>`}${artOf(v)?`<button class="goArt" data-goart="${esc(w)}" aria-label="跳到原文" title="跳到这句话所在的文章">原文</button>`:""}</div></div>`};
   let body="";
@@ -1354,7 +1356,7 @@ const pkCount=()=>{$("pkN").textContent=`已选 ${PK.size} 个`};
 const bookOrder=()=>Object.entries(S.book).sort((a,b)=>b[1].added-a[1].added).map(([w])=>w);
 const cleanMean=w=>String(mean(w)).replace(/\\[rn]|[\r\n]+/g,"；").replace(/；+/g,"；").replace(/^；|；$/g,"");
 const pronUrl=w=>`https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(w)}&type=2`;
-const pkRows=()=>bookOrder().filter(w=>PK.has(w)).map(w=>{const r=DM.get(w)||[],b=S.book[w]||{};return{w,ipa:b.ipa||(r[1]?`/${r[1]}/`:""),mean:cleanMean(w),sent:(S.book[w]||{}).sent||""}});
+const pkRows=()=>bookOrder().filter(w=>PK.has(w)).map(w=>{const r=DM.get(w)||[],b=S.book[w]||{};return{w,ipa:b.ipa||(r[1]?`/${r[1]}/`:""),mean:[cleanMean(w),noteOf(b).replace(/\n/g," / ")].filter(Boolean).join("　"),sent:(S.book[w]||{}).sent||""}});
 const renderTbl=()=>{const rs=pkRows();$("tbl").hidden=false;
   $("tbl").innerHTML=rs.length?`<table><thead><tr><th>单词</th><th>发音</th><th>音标</th><th>注释</th><th>例句</th></tr></thead><tbody>${rs.map(x=>`<tr><td class="tw" lang="en">${esc(x.w)}</td><td>${sayBtn(x.w)}</td><td class="ipa">${esc(x.ipa)}</td><td>${esc(x.mean)}</td><td lang="en">${esc(x.sent)}</td></tr>`).join("")}</tbody></table>
   <div class="tb"><button class="b1" id="xlsx2">导出 Excel</button><button class="b2" id="tsv">复制表格</button></div>`
@@ -1506,7 +1508,7 @@ const drawRev=()=>{
   el.innerHTML=`<p class="st" style="text-align:center">第 ${RQ.i+1} / ${RQ.ws.length} 个 · 先想一想意思，再点「看答案」</p>
   <div class="cardq"><div class="w" lang="en">${esc(w)}</div><div>${ipa(w)}</div><div style="display:flex;justify-content:center;margin:10px 0">${sayBtn(w)}</div>
   ${v.sent?`<div class="sent" lang="en">${sentHTML(v.sent,v.raw||w)}</div>`:""}
-  <div class="mean">${RQ.show?esc(mean(w)):""}</div>${RQ.show&&v.sentZh?`<div class="sent">${esc(v.sentZh)}</div>`:""}
+  <div class="mean">${RQ.show?esc(mean(w)):""}</div>${RQ.show&&noteOf(v)?`<div class="jnote"${v.ja?' lang="ja"':""}>${esc(noteOf(v))}</div>`:""}${RQ.show&&v.sentZh?`<div class="sent">${esc(v.sentZh)}</div>`:""}
   <div class="btns">${RQ.show?`<button class="b1" id="rOk">记住了</button><button class="b2" id="rNo">还要再记</button>`:`<button class="b1" id="rShow">看答案</button>`}<button class="b2" id="endRev">结束</button></div></div>`;
   if(!RQ.show)speak(w,"en");
 };
