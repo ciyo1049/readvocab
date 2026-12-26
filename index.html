@@ -1763,30 +1763,38 @@ const switchUser=u=>{const nw=u?{uid:u.uid,email:u.email||""}:null;
     const a=S.arts.find(a=>a.id===S.cur);A=a?analyze(a.text):null;$("txt").value=a?a.text:"";$("zhTxt").value=manualTr(a);selW=null;closeSheet();refresh()}
   else if(nw){who=nw;try{localStorage.setItem(WHO,JSON.stringify(who))}catch(e){}}
   unsubs.forEach(x=>x());unsubs=[];if(who&&fdb)listen();renderAcct()};
-const AERR={"auth/invalid-email":"邮箱格式不对","auth/missing-password":"请输入密码","auth/weak-password":"密码太短，至少要 6 位","auth/email-already-in-use":"这个邮箱已经注册过了，请直接登录",
-  "auth/invalid-credential":"邮箱或密码不对","auth/invalid-login-credentials":"邮箱或密码不对","auth/wrong-password":"邮箱或密码不对","auth/user-not-found":"这个邮箱还没有注册","auth/too-many-requests":"尝试次数太多，请过一会儿再试",
-  "auth/network-request-failed":"连不上网络，请检查网络后再试","auth/missing-email":"请输入邮箱"};
+const AERR={"auth/invalid-email":"邮箱格式不对","auth/missing-password":"请输入密码","auth/weak-password":"密码太短，至少要 6 位","auth/email-already-in-use":"这个用户名（或邮箱）已经有人用了。是你自己的就直接登录，不是就换一个","app/name":"用户名请用 2～30 个英文字母或数字（中间可以有 . _ -）",
+  "auth/invalid-credential":"用户名（邮箱）或密码不对","auth/invalid-login-credentials":"用户名（邮箱）或密码不对","auth/wrong-password":"用户名（邮箱）或密码不对","auth/user-not-found":"这个用户名（邮箱）还没有注册","auth/too-many-requests":"尝试次数太多，请过一会儿再试",
+  "auth/network-request-failed":"连不上网络，请检查网络后再试","auth/missing-email":"请输入用户名或邮箱"};
+// 用户名登录：账号服务只认邮箱格式，所以在后面补上本站的地址（没有这个信箱，只当名字用）。带 @ 的照旧当邮箱
+const UDOM="@ciyo1049.github.io";
+const mailOf=s=>{s=String(s||"").normalize("NFKC").trim();if(!s)throw{code:"auth/missing-email"};if(s.includes("@"))return s;
+  s=s.toLowerCase();if(s.length<2||s.length>30||!/^[a-z0-9]+([._-][a-z0-9]+)*$/.test(s))throw{code:"app/name"};return s+UDOM};
+const isName=m=>String(m||"").endsWith(UDOM),nameOf=m=>isName(m)?m.slice(0,-UDOM.length):m;
 const aerr=e=>AERR[e&&e.code]||("出错了："+((e&&e.code)||e));
 const guestHas=()=>{const g=readLS(keyOf(null),null);return g&&(Object.keys(g.book||{}).length||Object.keys(g.known||{}).length||(g.arts||[]).length||Object.keys(g.notes||{}).length)?g:null};
 const renderAcct=()=>{
   $("acctBox").hidden=!CFG;$("acctBtn").hidden=!CFG;if(!CFG)return;
   $("acctBtn").textContent=who?"👤 "+(who.email||"已登录").split("@")[0]:"登录";
   if(!who){$("acct").innerHTML=`<p class="st">登录后，单词本会自动上传。换一部手机或电脑，登录同一个账号就能看到。家里每个人用自己的账号，数据互不影响。不登录也能用，数据只保存在这台设备上。</p>
-    <form class="form" id="authForm" autocomplete="on"><input type="email" id="aEmail" placeholder="邮箱" autocomplete="email" required><input type="password" id="aPw" placeholder="密码（至少 6 位）" autocomplete="current-password">
+    <form class="form" id="authForm" autocomplete="on"><input type="text" id="aEmail" placeholder="用户名（比如 1900）或邮箱" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required><input type="password" id="aPw" placeholder="密码（至少 6 位）" autocomplete="current-password">
     <div class="btns" style="margin:0"><button class="b1" type="submit">登录</button><button class="b2" type="button" id="aUp">注册新账号</button><button class="b2" type="button" id="aReset">忘记密码</button></div>
-    <div class="err" id="aErr" role="alert"></div></form>${fb?"":`<p class="sync">${navigator.onLine===false?"现在没有网络，联网后才能登录。":"正在连接账号服务…"}</p>`}`;return}
+    <div class="err" id="aErr" role="alert"></div><p class="st">新注册可以自己定一个用户名，不用邮箱。用户名账号忘了密码就找不回来，请记好密码。</p></form>${fb?"":`<p class="sync">${navigator.onLine===false?"现在没有网络，联网后才能登录。":"正在连接账号服务…"}</p>`}`;return}
   const g=guestHas(),gm=readLS(KEY+":gm",false);
-  $("acct").innerHTML=`<p>已登录：<b>${esc(who.email)}</b></p><p class="sync" id="syncSt"></p>
+  $("acct").innerHTML=`<p>已登录：<b>${esc(nameOf(who.email))}</b></p><p class="sync" id="syncSt"></p>
     ${g&&!gm?`<p class="st">这台设备上还有登录前保存的单词。如果那些是你的，可以合并到这个账号。</p><div class="btns"><button class="b1" id="aMerge">把本机原有的数据合并到这个账号</button><button class="b2" id="aNoMerge">不用了</button></div>`:""}
     <div class="btns"><button class="b2" id="aOut">退出登录</button></div>
     <p class="st">退出后，这个账号的数据仍然在云端，下次登录会自动下载。</p>`;
   setSync(syncSt||(fb?"loading":"offline"))};
 document.addEventListener("submit",async e=>{if(e.target.id!=="authForm")return;e.preventDefault();if(!auth){$("aErr").textContent="账号服务还没连上，请稍后再试";return}
-  try{$("aErr").textContent="正在登录…";await auth.signInWithEmailAndPassword($("aEmail").value.trim(),$("aPw").value);toast("登录成功")}catch(x){$("aErr").textContent=aerr(x)}});
+  try{$("aErr").textContent="正在登录…";await auth.signInWithEmailAndPassword(mailOf($("aEmail").value),$("aPw").value);toast("登录成功")}catch(x){$("aErr").textContent=aerr(x)}});
 document.addEventListener("click",async e=>{const id=e.target.id;
   if(id==="acctBtn"){showTab("set");return}
-  if(id==="aUp"){if(!auth)return;try{$("aErr").textContent="正在注册…";await auth.createUserWithEmailAndPassword($("aEmail").value.trim(),$("aPw").value);toast("注册成功，已登录")}catch(x){$("aErr").textContent=aerr(x)}}
+  if(id==="aUp"){if(!auth)return;try{const em=mailOf($("aEmail").value),pw=$("aPw").value;if(!pw)throw{code:"auth/missing-password"};if(pw.length<6)throw{code:"auth/weak-password"};
+    if(isName(em)&&!confirm(`用「${nameOf(em)}」注册新账号？\n\n用户名账号没有邮箱，忘了密码就找不回来。请先把密码记好。`))return;
+    $("aErr").textContent="正在注册…";await auth.createUserWithEmailAndPassword(em,pw);toast("注册成功，已登录")}catch(x){$("aErr").textContent=aerr(x)}}
   if(id==="aReset"){if(!auth)return;const em=$("aEmail").value.trim();if(!em){$("aErr").textContent="请先在上面填写邮箱";return}
+    if(!em.includes("@")||isName(em)){$("aErr").textContent="用户名账号没有邮箱，不能用邮件重设密码";return}
     try{await auth.sendPasswordResetEmail(em);$("aErr").textContent="重设密码的邮件已发送，请查收（也看看垃圾邮件）"}catch(x){$("aErr").textContent=aerr(x)}}
   if(id==="aOut"){if(auth)await auth.signOut().catch(()=>{});else switchUser(null);toast("已退出登录")}
   if(id==="aMerge"){const g=guestHas();if(g)mergeData(g);try{localStorage.setItem(KEY+":gm","true")}catch(x){}renderAcct();toast("已合并到这个账号")}
